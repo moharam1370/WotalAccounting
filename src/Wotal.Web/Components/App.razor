@@ -1,0 +1,41 @@
+@using Microsoft.AspNetCore.Components.Endpoints
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="@(HttpContext.Request.PathBase.Value?.TrimEnd('/') + "/")" />
+    <title>Wotal</title>
+    <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
+    <link href="app.css?v=20.4" rel="stylesheet" />
+    <link href="glass.css?v=20.4" rel="stylesheet" />
+    <link href="wotal.css?v=29.1" rel="stylesheet" />
+    <link href="cheques.css?v=21.1" rel="stylesheet" />
+    <link href="cheque-reminders.css?v=22" rel="stylesheet" />
+    <link href="bank-accounts.css?v=23" rel="stylesheet" />
+    <link href="mobile-tabs.css?v=26.2" rel="stylesheet" />
+    <link href="voucher-ui.css?v=34.1" rel="stylesheet" />
+    <link href="Wotal.Web.styles.css" rel="stylesheet" />
+    <link href="number-input.css?v=38" rel="stylesheet" />
+    <link href="sale-print.css" rel="stylesheet" />
+    <link href="grid-alignment.css?v=54" rel="stylesheet" />
+    <HeadOutlet @rendermode="Mode" />
+</head>
+<body>
+    <Routes @rendermode="Mode" />
+    <script src="js/number-input.js"></script>
+    <script src="_framework/blazor.web.js"></script>
+    <script src="_content/MudBlazor/MudBlazor.min.js"></script>
+    <script src="js/sale-print.js"></script>
+    <script src="js/download.js"></script>
+    <script src="js/wotal-jalali-dialog.js?v=20.1"></script>
+</body>
+</html>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    // صفحه‌ی ورود (استاتیک) بدون مدار تعاملی رندر می‌شود تا بتواند کوکی بنویسد
+    private IComponentRenderMode? Mode =>
+        HttpContext.AcceptsInteractiveRouting() ? new InteractiveServerRenderMode(prerender: false) : null;
+}

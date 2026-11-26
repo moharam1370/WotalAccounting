@@ -1,0 +1,37 @@
+@page "/m/finance/cheque-report"
+@attribute [Authorize(Policy = "finance.cheque-report")]
+@using Wotal.Finance.Domain
+@using Microsoft.EntityFrameworkCore
+@inherits SalesPanelBase
+<PageTitle>گزارش چک‌ها</PageTitle>
+<MudText Typo="Typo.h5">گزارش چک‌های شرکت</MudText>
+<GridLookupBar @bind-Search="_search" Reload="Load" Placeholder="جست‌وجو در همه اطلاعات چک" />
+<WotalSearchCombo TValue="ChequeStatus?" Items="Options" @bind-Value="_status" Label="وضعیت چک" Clearable="true" />
+<MudTable T="FinanceCheque" Items="Filtered" Dense="true" Breakpoint="Breakpoint.Sm" RowsPerPage="15">
+<HeaderContent><MudTh>شماره چک</MudTh><MudTh>نوع</MudTh><MudTh>طرف حساب</MudTh><MudTh>بانک</MudTh><MudTh>مبلغ (تومان)</MudTh><MudTh>تاریخ ثبت</MudTh><MudTh>سررسید</MudTh><MudTh>وضعیت</MudTh></HeaderContent>
+<RowTemplate><MudTd DataLabel="شماره چک">@Persian.Digits(context.ChequeNumber)</MudTd>
+<MudTd DataLabel="نوع">@ChequeLabels.Direction(context.Direction)</MudTd>
+<MudTd DataLabel="طرف حساب">@context.Person.Name</MudTd>
+<MudTd DataLabel="بانک">@context.BankName</MudTd>
+<MudTd DataLabel="مبلغ (تومان)">@MoneyAmount.FormatNumber(context.AmountToman)</MudTd>
+<MudTd DataLabel="تاریخ ثبت">@Persian.DocumentStamp(context.DocumentDate,context.CreatedAt)</MudTd>
+<MudTd DataLabel="سررسید">@Persian.Date(context.DueDate)</MudTd>
+<MudTd DataLabel="وضعیت">@ChequeLabels.Status(context.Status)</MudTd></RowTemplate>
+<NoRecordsContent>چکی با این مشخصات پیدا نشد.</NoRecordsContent>
+<PagerContent><MudTablePager /></PagerContent></MudTable>
+@code {
+    private string _search = "";
+    private ChequeStatus? _status;
+    private List<FinanceCheque> _rows = [];
+    private IEnumerable<WotalSearchOption<ChequeStatus?>> Options => Enum.GetValues<ChequeStatus>()
+        .Select(s => new WotalSearchOption<ChequeStatus?>(s,ChequeLabels.Status(s))).Prepend(new(null,"همه"));
+    private IEnumerable<FinanceCheque> Filtered => _rows.Where(c => (!_status.HasValue || c.Status == _status) &&
+        GridLookupBar.Matches(_search,$"{c.Code} {c.ChequeNumber} {c.SayadiId} {c.Person.Name} {c.BankName} {c.BranchName} {c.AccountReference} {c.AmountToman} {MoneyAmount.FormatNumber(c.AmountToman)} {ChequeLabels.Direction(c.Direction)} {ChequeLabels.Status(c.Status)} {Persian.Date(c.DueDate)} {Persian.DocumentStamp(c.DocumentDate,c.CreatedAt)} {c.Description} {(c.SettlementDate.HasValue ? Persian.Date(c.SettlementDate.Value) : "")}"));
+    protected override Task OnInitializedAsync() => Load();
+    private async Task Load()
+    {
+        using var scope = BeginOperation();
+        _rows = await scope.ServiceProvider.GetRequiredService<IWotalDb>().Query<FinanceCheque>().AsNoTracking()
+            .Include(c=>c.Person).Where(c=>c.CompanyId == Current.CompanyId).OrderByDescending(c=>c.CreatedAt).ToListAsync();
+    }
+}

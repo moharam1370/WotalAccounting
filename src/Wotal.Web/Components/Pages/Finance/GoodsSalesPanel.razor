@@ -1,0 +1,100 @@
+@inherits SalesPanelBase
+@using Wotal.Warehouse.Domain
+@using Wotal.Warehouse.Services
+@using Wotal.Finance.Services
+@inject IDialogService Dialogs
+
+<GridLookupBar @bind-Search="_query" Reload="Refresh" Disabled="_busy" ShowCreate="@(!Issued)">
+    <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_busy || _year is not { IsClosed: false })" OnClick="Create">پیش‌فاکتور جدید</MudButton>
+</GridLookupBar>
+<MudTable T="GoodsSale" Items="Filtered" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm" RowsPerPage="10">
+    <HeaderContent><MudTh>شماره</MudTh><MudTh>تاریخ</MudTh><MudTh>مشتری</MudTh><MudTh>نوع</MudTh><MudTh>مبلغ (تومان)</MudTh><MudTh>عملیات</MudTh></HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="شماره">@Persian.Digits(context.Code)</MudTd><MudTd DataLabel="تاریخ"><bdi>@Persian.DocumentStamp(context.InvoiceDate ?? context.Date, context.CreatedAt)</bdi></MudTd>
+        <MudTd DataLabel="مشتری">@context.Customer.Name</MudTd><MudTd DataLabel="نوع">@(context.Formal ? "رسمی" : "غیررسمی") · @(Issued ? "صادرشده" : "پیش‌فاکتور")</MudTd>
+        <MudTd DataLabel="مبلغ">@MoneyAmount.FormatNumber(context.PayableToman)</MudTd>
+        <MudTd DataLabel="عملیات"><MudButton OnClick="() => Preview(context)" Size="Size.Small">مشاهده و چاپ</MudButton>
+        <InvoiceDraftDelete Id="context.Id" Stamp="context.RowStamp" Code="@context.Code" Sale="true" Changed="Refresh" />
+        @if (Issued) { <AuthorizeView Policy="finance.cheques" Context="chequeAccess"><InvoiceChequeButton Id="context.Id" Sale="true" /></AuthorizeView> }
+        @if (!Issued) { <MudButton Color="Color.Primary" Disabled="@(_busy || _year is not { IsClosed:false })" OnClick="() => Convert(context)">تبدیل به فاکتور</MudButton> }
+        </MudTd>
+    </RowTemplate>
+    <PagerContent><MudTablePager RowsPerPageString="تعداد در صفحه" /></PagerContent>
+</MudTable>
+@code {
+    [Parameter] public bool Issued { get; set; }
+    [Parameter] public Guid? Source { get; set; }
+    [Inject] private WotalToastService Toast { get; set; } = default!;
+    private async Task Convert(GoodsSale sale)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            DateTime? date = DateTime.Today >= sale.Date && DateTime.Today <= _year!.EndDate ? DateTime.Today : sale.Date;
+            RenderFragment body = @<JalaliDatePicker @bind-Value="date" Label="تاریخ فاکتور فروش" ClearValueOnInvalidText="true" />;
+            async Task<bool> Confirm()
+            {
+                if (!date.HasValue) return false;
+                using var operation = BeginOperation();
+                var service = operation.ServiceProvider.GetRequiredService<GoodsSaleService>();
+                var error = await service.ConvertAsync(sale.Id,date.Value);
+                if (error != null) Toast.Error(error);
+                return error == null;
+            }
+            var p = new DialogParameters<EditDialog> { { x => x.Body,body }, { x => x.SaveText,"صدور فاکتور و سند" }, { x => x.OnSave,(Func<Task<bool>>)Confirm } };
+            var d = await Dialogs.ShowAsync<EditDialog>("تبدیل پیش‌فاکتور",p);
+            if ((await d.Result) is { Canceled:false }) { await Load(); Toast.Success("فاکتور و سند حسابداری ثبت شدند."); }
+        }
+        finally { _busy = false; }
+    }
+    private string _query = "";
+    private bool _busy;
+    private FiscalYear? _year;
+    private List<GoodsSale> _rows = [];
+    private IEnumerable<GoodsSale> Filtered => _rows.Where(x => x.VoucherId.HasValue == Issued && (!Source.HasValue || Source == x.Id)).Where(x => GridLookupBar.Matches(_query, $"{x.Code} {x.Customer.Name} {Persian.Date(x.Date)} {x.PayableToman} {x.ServiceTitle} {x.Notes} " + string.Join(" ",x.Lines.Select(l => l.DisplayName))));
+    protected override async Task OnInitializedAsync()
+    {
+        using var operation = BeginOperation();
+        var vouchers = operation.ServiceProvider.GetRequiredService<AccountingVoucherService>();
+        if (Current.CompanyId is Guid company)
+            _year = (await vouchers.FiscalYearsAsync(company)).FirstOrDefault(x => x.Id == Current.FiscalYearId);
+        await Load();
+    }
+    private async Task Load()
+    {
+        using var operation = BeginOperation();
+        _rows = await operation.ServiceProvider.GetRequiredService<GoodsSaleService>().ListAsync();
+    }
+    private async Task Refresh()
+    {
+        if (_busy) return;
+        _busy = true;
+        try { await Load(); }
+        finally { _busy = false; }
+    }
+    private async Task Preview(GoodsSale sale)
+    {
+        var p = new DialogParameters<SalePrintDialog> { { x => x.Sale, sale } };
+        await Dialogs.ShowAsync<SalePrintDialog>("پیش‌نمایش فاکتور", p, new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Medium });
+    }
+    private async Task Create()
+    {
+        if (_busy || _year == null || Current.CompanyId is not Guid company) return;
+        _busy = true;
+        try
+        {
+            using var operation = BeginOperation();
+            var provider = operation.ServiceProvider;
+            var sales = provider.GetRequiredService<SalesInvoiceService>();
+            var catalog = provider.GetRequiredService<WarehouseCatalogService>();
+            var p = new DialogParameters<GoodsSaleDialog> {
+                { x => x.Year, _year }, { x => x.Service, provider.GetRequiredService<GoodsSaleService>() }, { x => x.Customers, await sales.CustomersAsync(company) },
+                { x => x.Items, (await catalog.ListAsync<StockItem>(company)).Where(x => x.IsActive).ToList() }
+            };
+            var d = await Dialogs.ShowAsync<GoodsSaleDialog>("پیش‌فاکتور فروش", p, new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Medium });
+            if ((await d.Result) is { Canceled: false }) await Load();
+        }
+        finally { _busy = false; }
+    }
+}

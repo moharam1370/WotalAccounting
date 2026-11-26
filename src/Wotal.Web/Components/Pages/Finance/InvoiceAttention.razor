@@ -1,0 +1,62 @@
+@using Microsoft.EntityFrameworkCore
+@implements IDisposable
+@inject IServiceScopeFactory Scopes
+@inject ICurrentContext Current
+@inject AuthenticationStateProvider Authentication
+@inject IAuthorizationService Authorization
+@inject ILogger<InvoiceAttention> Logger
+
+@if (_sale || _purchase || _statement)
+{
+    <span class="attention">
+        @if (_statement) { <a href="m/finance/person-statement" title="ریزحساب اشخاص" aria-label="ریزحساب اشخاص"><MudIcon Icon="@Icons.Material.Filled.AccountBox" /></a> }
+        @if (_sale)
+        {
+            <a href="m/finance/sales-invoices" data-enhance-nav="false" aria-label="@QuoteLabel" title="@QuoteLabel"><MudIcon Icon="@Icons.Material.Filled.Description" /><b>@Count(_quotes)</b></a>
+        }
+        @if (_report) { <a href="m/finance/sales-purchase-report" aria-label="@InvoiceLabel" title="@InvoiceLabel"><MudIcon Icon="@Icons.Material.Filled.Receipt" /><b>@Count(_invoices)</b></a> }
+    </span>
+}
+@code {
+    private bool _sale, _purchase, _report, _statement;
+    private int? _quotes, _invoices;
+    private readonly CancellationTokenSource _stop = new();
+    private string QuoteLabel => $"پیش‌فاکتورهای تبدیل‌نشده · {Count(_quotes)}";
+    private string InvoiceLabel => $"فاکتورهای تسویه‌نشده · {Count(_invoices)}";
+    private static string Count(int? n) => n.HasValue ? Persian.Digits(n.Value.ToString("N0")) : "…";
+
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (!first) return;
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        try
+        {
+            do
+            {
+                try
+                {
+                    var user = (await Authentication.GetAuthenticationStateAsync()).User;
+
+                _statement = DebtorReport.Allowed(user);
+                (_sale, _purchase) = await InvoiceReportQuery.Access(Authorization, user);
+                _report = (_sale || _purchase) && InvoiceReportQuery.CanReadReport(user);
+                using var scope = Scopes.CreateScope();
+                scope.ServiceProvider.GetRequiredService<ICurrentContext>().CopyFrom(Current);
+                var query = new InvoiceReportQuery(scope.ServiceProvider.GetRequiredService<IWotalDb>(), Current);
+                    _quotes = _sale ? await query.Quotes() : null;
+                    _invoices = !_report ? null : (_sale ? await query.Open(true).CountAsync(_stop.Token) : 0)
+                        + (_purchase ? await query.Open(false).CountAsync(_stop.Token) : 0);
+                }
+                catch (Exception ex) when (!_stop.IsCancellationRequested)
+                {
+                    _sale = _purchase = _report = false;
+                    Logger.LogWarning(ex, "Invoice counters unavailable");
+                    _quotes = _invoices = null;
+                }
+                if (!_stop.IsCancellationRequested) StateHasChanged();
+            } while (await timer.WaitForNextTickAsync(_stop.Token));
+        }
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+    }
+    public void Dispose() => _stop.Cancel();
+}

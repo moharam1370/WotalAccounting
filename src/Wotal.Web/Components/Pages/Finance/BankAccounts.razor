@@ -1,0 +1,182 @@
+@page "/m/finance/bank-accounts"
+@using Wotal.Finance.Domain
+@using Wotal.Finance.Services
+@attribute [Authorize(Policy = "finance.bank-accounts")]
+@inject ICurrentContext WorkContext
+@inject FinanceBankAccountService Accounts
+@inject IDialogService Dialogs
+@inject WotalToastService Toast
+<PageTitle>حساب‌های بانکی | ووتال</PageTitle>
+
+
+<MudText Typo="Typo.h5" Class="mb-3">حساب‌های بانکی شرکت</MudText>
+<MudPaper Class="glass-card pa-3 mb-3">
+    <div class="d-flex justify-end">
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add"
+                       Disabled="@(_busy || _companyId == Guid.Empty || _banks.Count == 0)"
+                       OnClick="@(() => Edit(null))" aria-label="حساب بانکی جدید">حساب جدید</MudButton>
+    </div>
+</MudPaper>
+
+@if (_companyId == Guid.Empty)
+{
+    <MudAlert Severity="Severity.Info">ابتدا یک شرکت ثبت کنید.</MudAlert>
+}
+else if (_banks.Count == 0)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-3">بانک مرجع فعالی پیدا نشد؛ فهرست بانک‌ها را بررسی کنید.</MudAlert>
+}
+else
+{
+    <MudPaper Class="glass-card pa-3 mb-3">
+        <MudTextField @bind-Value="_search" Immediate="true" Clearable="true"
+                      Label="جستجو" Placeholder="کد، نام بانک، شماره حساب، شبا، کارت و شعبه"
+                      Variant="Variant.Outlined" Margin="Margin.Dense"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" />
+    </MudPaper>
+    <MudTable T="FinanceBankAccount" Items="Filtered" Dense="true" Hover="true" Striped="true"
+              Breakpoint="Breakpoint.Sm" RowsPerPage="10">
+        <HeaderContent>
+            <MudTh>کد</MudTh><MudTh>بانک</MudTh><MudTh>عنوان</MudTh><MudTh>شماره حساب</MudTh>
+            <MudTh>شبا</MudTh><MudTh>شماره کارت</MudTh><MudTh>وضعیت</MudTh><MudTh Class="wt-actions-cell">عملیات</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="کد" Class="wt-bank-id-cell">@context.Code</MudTd>
+            <MudTd DataLabel="بانک">@context.Bank.Name</MudTd>
+            <MudTd DataLabel="عنوان">@(context.Title ?? "—")</MudTd>
+            <MudTd DataLabel="شماره حساب" Class="wt-bank-id-cell">@context.AccountNumber</MudTd>
+            <MudTd DataLabel="شبا" Class="wt-bank-id-cell">@(context.Iban ?? "—")</MudTd>
+            <MudTd DataLabel="شماره کارت" Class="wt-bank-id-cell">@(context.CardNumber ?? "—")</MudTd>
+            <MudTd DataLabel="وضعیت">
+                <MudChip T="string" Color="@(context.IsActive ? Color.Success : Color.Default)" Size="Size.Small">
+                    @(context.IsActive ? "فعال" : "غیرفعال")
+                </MudChip>
+            </MudTd>
+            <MudTd DataLabel="عملیات" Class="wt-actions-cell"><div class="wt-row-actions">
+                <div class="wt-bank-actions">
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                               OnClick="@(() => Edit(context))">ویرایش</MudButton>
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
+                               OnClick="@(() => Remove(context))">حذف</MudButton>
+                </div>
+            </div></MudTd>
+        </RowTemplate>
+        <NoRecordsContent>حساب بانکی با این مشخصات پیدا نشد.</NoRecordsContent>
+        <PagerContent>
+            <MudTablePager RowsPerPageString="تعداد در صفحه" InfoFormat="{first_item}-{last_item} از {all_items}" />
+        </PagerContent>
+    </MudTable>
+    <MudText Typo="Typo.caption" Class="mt-2">
+        این بخش فقط مشخصات حساب‌های بانکی شرکت را نگه می‌دارد؛ موجودی و اسناد حسابداری در این نسخه محاسبه نمی‌شوند.
+    </MudText>
+}
+
+@code {
+    private IEnumerable<WotalSearchOption<Guid?>> BankOptions =>
+        _banks.Select(x => new WotalSearchOption<Guid?>((Guid?)x.Id, x.Name));
+
+    private List<FinanceBank> _banks = new();
+    private List<FinanceBankAccount> _items = new();
+    private Guid _companyId => WorkContext.CompanyId ?? Guid.Empty;
+    private string _search = "";
+    private bool _busy;
+    private BankAccountEditInput _edit = new();
+
+    private IEnumerable<FinanceBankAccount> Filtered => string.IsNullOrWhiteSpace(_search) ? _items
+        : _items.Where(x => Persian.Norm($"{x.Code} {x.Bank.Name} {x.AccountNumber} {x.Iban} {x.CardNumber} {x.Title} {x.BranchName}")
+            .Contains(Persian.Norm(_search)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        _banks = await Accounts.BanksAsync();
+        await Load();
+    }
+
+
+    private async Task Load() => _items = _companyId == Guid.Empty
+        ? new() : await Accounts.ListAsync(_companyId);
+
+    private RenderFragment Form() => @<div class="wt-bank-form" dir="rtl">
+        <div class="wt-bank-form__grid">
+            <WotalSearchCombo TValue="Guid?" Items="@BankOptions" @bind-Value="_edit.BankId"
+                              Label="بانک" Required="true" RequiredError="انتخاب بانک الزامی است" />
+            <MudTextField @bind-Value="_edit.Code" Label="کد داخلی (خالی = خودکار)"
+                          Class="wt-bank-identifier" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudTextField @bind-Value="_edit.AccountNumber" Label="شماره حساب" Required="true"
+                          RequiredError="شماره حساب الزامی است" Class="wt-bank-identifier"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudTextField @bind-Value="_edit.Iban" Label="شماره شبا (اختیاری)"
+                          Placeholder="IR + ۲۴ رقم" Class="wt-bank-identifier"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudTextField @bind-Value="_edit.CardNumber" Label="شماره کارت (اختیاری)"
+                          Class="wt-bank-identifier" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudTextField @bind-Value="_edit.Title" Label="عنوان حساب (اختیاری)"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudTextField @bind-Value="_edit.BranchName" Label="شعبه (اختیاری)"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <div class="wt-bank-form__checkbox">
+                <MudCheckBox T="bool" @bind-Value="_edit.IsActive" Label="حساب فعال باشد" Color="Color.Primary" />
+            </div>
+        </div>
+        <MudText Typo="Typo.caption" Class="wt-bank-hint">
+            شماره حساب و کارت به‌صورت متن عددی ذخیره می‌شوند تا صفرهای ابتدایی حفظ شوند.
+            حساب بانکی به شرکت وابسته است، نه به سال مالی.
+        </MudText>
+    </div>;
+
+    private async Task Edit(FinanceBankAccount? account)
+    {
+        if (_busy || _companyId == Guid.Empty) return;
+        _busy = true;
+        try
+        {
+            if (account is null)
+                _edit = new BankAccountEditInput { CompanyId = _companyId, IsActive = true };
+            else
+            {
+                var latest = await Accounts.FindAsync(_companyId, account.Id);
+                if (latest is null) { Toast.Error("حساب بانکی پیدا نشد."); return; }
+                _edit = FinanceBankAccountService.ToInput(latest);
+            }
+            Func<Task<bool>> save = async () =>
+            {
+                var (id, error) = await Accounts.SaveAsync(_edit);
+                if (error is not null) { Toast.Error(error, 6500); return false; }
+                _edit.Id = id;
+                return true;
+            };
+            var dialog = await Dialogs.ShowAsync<EditDialog>(
+                account is null ? "حساب بانکی جدید" : "ویرایش حساب بانکی",
+                new DialogParameters<EditDialog>
+                {
+                    { x => x.Body, Form() },
+                    { x => x.OnSave, save },
+                    { x => x.DialogClass, "wt-bank-dialog" }
+                },
+                new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, BackdropClick = false });
+            if ((await dialog.Result) is { Canceled: false })
+            {
+                await Load();
+                Toast.Success("حساب بانکی ذخیره شد.");
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task Remove(FinanceBankAccount account)
+    {
+        if (_busy || _companyId == Guid.Empty) return;
+        var confirmed = await Dialogs.ShowMessageBoxAsync("حذف حساب بانکی",
+            $"حساب «{account.AccountNumber}» از بانک «{account.Bank.Name}» حذف شود؟",
+            yesText: "حذف", cancelText: "انصراف");
+        if (confirmed != true) return;
+        _busy = true;
+        try
+        {
+            var error = await Accounts.DeleteAsync(_companyId, account.Id);
+            if (error is not null) Toast.Error(error);
+            else { await Load(); Toast.Success("حساب بانکی حذف شد."); }
+        }
+        finally { _busy = false; }
+    }
+}

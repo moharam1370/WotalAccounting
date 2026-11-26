@@ -1,0 +1,581 @@
+{
+  "Version": 1,
+  "Accounts": [
+    {
+      "Code": "1",
+      "ParentCode": null,
+      "Name": "دارایی‌ها",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "منابع اقتصادی شرکت مانند نقد، مطالبات، کالا و دارایی ثابت.",
+      "Usages": []
+    },
+    {
+      "Code": "2",
+      "ParentCode": null,
+      "Name": "بدهی‌ها",
+      "Nature": 2,
+      "IsActive": true,
+      "Description": "تعهدات شرکت به فروشندگان، بانک‌ها، کارکنان و سایر اشخاص.",
+      "Usages": []
+    },
+    {
+      "Code": "3",
+      "ParentCode": null,
+      "Name": "حقوق مالکانه",
+      "Nature": 2,
+      "IsActive": true,
+      "Description": "حقوق صاحبان شرکت شامل سرمایه و نتایج انباشته.",
+      "Usages": []
+    },
+    {
+      "Code": "4",
+      "ParentCode": null,
+      "Name": "درآمدها",
+      "Nature": 2,
+      "IsActive": true,
+      "Description": "درآمدهای عملیاتی و سایر درآمدهای شرکت.",
+      "Usages": []
+    },
+    {
+      "Code": "5",
+      "ParentCode": null,
+      "Name": "بهای تمام‌شده",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "بهای مصرف‌شده برای کالا و خدمات فروش‌رفته.",
+      "Usages": []
+    },
+    {
+      "Code": "6",
+      "ParentCode": null,
+      "Name": "هزینه‌ها",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "هزینه‌های اداره شرکت، فروش و تأمین مالی.",
+      "Usages": []
+    },
+    {
+      "Code": "7",
+      "ParentCode": null,
+      "Name": "حساب‌های افتتاحیه و اختتامیه",
+      "Nature": 3,
+      "IsActive": true,
+      "Description": "حساب‌های واسط برای ثبت مانده‌های آغاز یا پایان دوره.",
+      "Usages": []
+    },
+    {
+      "Code": "11",
+      "ParentCode": "1",
+      "Name": "موجودی نقد و بانک",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "وجوه نقد صندوق و مانده حساب‌های بانکی شرکت.",
+      "Usages": []
+    },
+    {
+      "Code": "12",
+      "ParentCode": "1",
+      "Name": "حساب‌های دریافتنی",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "مطالبات شرکت از مشتریان و سایر اشخاص.",
+      "Usages": []
+    },
+    {
+      "Code": "13",
+      "ParentCode": "1",
+      "Name": "موجودی‌ها و خرید در جریان",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "ارزش موجودی کالا و خریدهایی که هنوز تحویل انبار نشده‌اند.",
+      "Usages": []
+    },
+    {
+      "Code": "14",
+      "ParentCode": "1",
+      "Name": "پیش‌پرداخت‌ها و مطالبات دیگر",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "مبالغ پرداخت‌شده پیش از تحویل و مطالبات غیرتجاری.",
+      "Usages": []
+    },
+    {
+      "Code": "15",
+      "ParentCode": "1",
+      "Name": "دارایی ثابت و استهلاک انباشته",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "اموال و تجهیزات مورد استفاده شرکت و استهلاک انباشته آن‌ها.",
+      "Usages": []
+    },
+    {
+      "Code": "21",
+      "ParentCode": "2",
+      "Name": "حساب‌های پرداختنی",
+      "Nature": 2,
+      "IsActive": true,
+      "Description": "بدهی‌های عملیاتی شرکت به فروشندگان و دارندگان اسناد پرداختنی.",
+      "Usages": []
+    },
+    {
+      "Code": "22",
+      "ParentCode": "2",
+      "Name": "بدهی‌های قانونی و کارکنان",
+      "Nature": 2,
+      "IsActive": true,
+      "Description": "تعهدات مرتبط با مالیات، بیمه و حقوق کارکنان.",
+      "Usages": []
+    },
+    {
+      "Code": "23",
+      "ParentCode": "2",
+      "Name": "پیش‌دریافت‌ها",
+      "Nature": 2,
+      "IsActive": true,
+      "Description": "وجوه دریافت‌شده پیش از تحویل کالا یا خدمت.",
+      "Usages": []
+    },
+    {
+      "Code": "31",
+      "ParentCode": "3",
+      "Name": "سرمایه",
+      "Nature": 2,
+      "IsActive": true,
+      "Description": "آورده و تغییرات سرمایه صاحبان شرکت.",
+      "Usages": []
+    },
+    {
+      "Code": "32",
+      "ParentCode": "3",
+      "Name": "سود و زیان انباشته",
+      "Nature": 3,
+      "IsActive": true,
+      "Description": "نتایج انباشته فعالیت شرکت از دوره‌های قبل.",
+      "Usages": []
+    },
+    {
+      "Code": "41",
+      "ParentCode": "4",
+      "Name": "درآمد فروش",
+      "Nature": 2,
+      "IsActive": true,
+      "Description": "درآمد حاصل از فروش کالا و ارائه خدمات.",
+      "Usages": []
+    },
+    {
+      "Code": "42",
+      "ParentCode": "4",
+      "Name": "سایر درآمدها",
+      "Nature": 2,
+      "IsActive": true,
+      "Description": "درآمدهایی که خارج از فروش معمول کالا و خدمات هستند.",
+      "Usages": []
+    },
+    {
+      "Code": "51",
+      "ParentCode": "5",
+      "Name": "بهای فروش",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "بهای تمام‌شده فروش کالا یا خدمات.",
+      "Usages": []
+    },
+    {
+      "Code": "61",
+      "ParentCode": "6",
+      "Name": "هزینه‌های اداری",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "هزینه‌های اداری و عمومی شرکت.",
+      "Usages": []
+    },
+    {
+      "Code": "62",
+      "ParentCode": "6",
+      "Name": "هزینه‌های فروش و توزیع",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "هزینه‌های فروش، بازاریابی و توزیع محصولات.",
+      "Usages": []
+    },
+    {
+      "Code": "63",
+      "ParentCode": "6",
+      "Name": "هزینه‌های مالی",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "کارمزد و سایر هزینه‌های تأمین مالی و خدمات بانکی.",
+      "Usages": []
+    },
+    {
+      "Code": "71",
+      "ParentCode": "7",
+      "Name": "حساب‌های افتتاحیه",
+      "Nature": 3,
+      "IsActive": true,
+      "Description": "حساب‌های واسط برای ثبت مانده‌های ابتدای دوره.",
+      "Usages": []
+    },
+    {
+      "Code": "111",
+      "ParentCode": "11",
+      "Name": "صندوق",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "دریافت و پرداخت نقدی از صندوق شرکت.",
+      "Usages": [
+        "CashReceipt",
+        "CashPayment"
+      ]
+    },
+    {
+      "Code": "112",
+      "ParentCode": "11",
+      "Name": "بانک‌ها",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "موجودی و گردش وجوه حساب‌های بانکی شرکت.",
+      "Usages": [
+        "SupplierPaymentBank",
+        "ReceivedChequeSettlementBank",
+        "IssuedChequeSettlementBank",
+        "CustomerReceiptBank"
+      ]
+    },
+    {
+      "Code": "121",
+      "ParentCode": "12",
+      "Name": "دریافتنی تجاری",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "طلب از مشتری بابت فروش نسیه یا مبلغی که از حساب مشتری تسویه می‌شود.",
+      "Usages": [
+        "ReceivedChequeCustomerBalance",
+        "ServiceSaleReceivable",
+        "GoodsSaleReceivable",
+        "CustomerReceiptReceivable"
+      ]
+    },
+    {
+      "Code": "122",
+      "ParentCode": "12",
+      "Name": "اسناد دریافتنی",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "مبلغ چک‌های دریافت‌شده از مشتریان تا زمان وصول یا تعیین تکلیف.",
+      "Usages": [
+        "ReceivedChequeInHand",
+        "ReceivedChequeSettlementClearing"
+      ]
+    },
+    {
+      "Code": "131",
+      "ParentCode": "13",
+      "Name": "موجودی کالا",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "ارزش ریالی کالای موجود در انبار و تغییرات آن بابت ورود یا خروج.",
+      "Usages": [
+        "PurchaseReceiptInventory",
+        "OpeningInventory",
+        "GoodsIssueInventory"
+      ]
+    },
+    {
+      "Code": "132",
+      "ParentCode": "13",
+      "Name": "خرید در انتظار تحویل",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "بهای کالای فاکتورشده‌ای که هنوز تحویل انبار نشده است.",
+      "Usages": [
+        "PurchasePendingReceipt",
+        "PurchaseReceiptClearing"
+      ]
+    },
+    {
+      "Code": "141",
+      "ParentCode": "14",
+      "Name": "پیش‌پرداخت به تأمین‌کننده",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "مبالغ پرداختی پیش از نهایی شدن خرید یا تسویه با فروشنده.",
+      "Usages": []
+    },
+    {
+      "Code": "142",
+      "ParentCode": "14",
+      "Name": "مالیات و عوارض خرید",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "مالیات و عوارض خرید قابل بازیافت طبق تنظیمات و مقررات شرکت.",
+      "Usages": [
+        "PurchaseInputTax"
+      ]
+    },
+    {
+      "Code": "151",
+      "ParentCode": "15",
+      "Name": "اثاثیه و تجهیزات",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "بهای تجهیزات و اثاثیه‌ای که در فعالیت شرکت استفاده می‌شوند.",
+      "Usages": []
+    },
+    {
+      "Code": "152",
+      "ParentCode": "15",
+      "Name": "استهلاک انباشته تجهیزات",
+      "Nature": 2,
+      "IsActive": true,
+      "Description": "مجموع استهلاک ثبت‌شده برای تجهیزات.",
+      "Usages": []
+    },
+    {
+      "Code": "211",
+      "ParentCode": "21",
+      "Name": "پرداختنی تجاری",
+      "Nature": 2,
+      "IsActive": true,
+      "Description": "بدهی به فروشنده بابت خرید نسیه و تسویه آن از طریق وجه یا چک.",
+      "Usages": [
+        "PurchaseSupplierPayable",
+        "SupplierPaymentPayable",
+        "IssuedChequeSupplierBalance"
+      ]
+    },
+    {
+      "Code": "212",
+      "ParentCode": "21",
+      "Name": "اسناد پرداختنی",
+      "Nature": 2,
+      "IsActive": true,
+      "Description": "چک‌های صادرشده بابت بدهی شرکت تا زمان پاس شدن یا تعیین تکلیف.",
+      "Usages": [
+        "IssuedChequePayable",
+        "IssuedChequeSettlementClearing"
+      ]
+    },
+    {
+      "Code": "221",
+      "ParentCode": "22",
+      "Name": "مالیات و عوارض فروش",
+      "Nature": 2,
+      "IsActive": true,
+      "Description": "مالیات و عوارض فروش برای تسویه با مرجع مربوط.",
+      "Usages": [
+        "SalesOutputTax"
+      ]
+    },
+    {
+      "Code": "222",
+      "ParentCode": "22",
+      "Name": "حقوق پرداختنی",
+      "Nature": 2,
+      "IsActive": true,
+      "Description": "حقوق ثبت‌شده کارکنان که هنوز پرداخت نشده است.",
+      "Usages": []
+    },
+    {
+      "Code": "223",
+      "ParentCode": "22",
+      "Name": "بیمه پرداختنی",
+      "Nature": 2,
+      "IsActive": true,
+      "Description": "بدهی بیمه به سازمان مربوط.",
+      "Usages": []
+    },
+    {
+      "Code": "231",
+      "ParentCode": "23",
+      "Name": "پیش‌دریافت از مشتری",
+      "Nature": 2,
+      "IsActive": true,
+      "Description": "وجوهی که پیش از انجام فروش از مشتری دریافت شده است.",
+      "Usages": []
+    },
+    {
+      "Code": "311",
+      "ParentCode": "31",
+      "Name": "سرمایه ثبت‌شده",
+      "Nature": 2,
+      "IsActive": true,
+      "Description": "آورده‌ای که به عنوان سرمایه ثبت شده است.",
+      "Usages": []
+    },
+    {
+      "Code": "321",
+      "ParentCode": "32",
+      "Name": "مانده سود و زیان انباشته",
+      "Nature": 3,
+      "IsActive": true,
+      "Description": "مانده سود یا زیان منتقل‌شده از دوره‌های گذشته.",
+      "Usages": []
+    },
+    {
+      "Code": "411",
+      "ParentCode": "41",
+      "Name": "فروش کالا",
+      "Nature": 2,
+      "IsActive": true,
+      "Description": "مبلغ فروش کالا پس از تحقق فروش و بر اساس سند فروش.",
+      "Usages": [
+        "GoodsSaleRevenue"
+      ]
+    },
+    {
+      "Code": "412",
+      "ParentCode": "41",
+      "Name": "درآمد خدمات",
+      "Nature": 2,
+      "IsActive": true,
+      "Description": "مبلغ فروش خدمات ارائه‌شده به مشتری.",
+      "Usages": [
+        "ServiceSaleRevenue"
+      ]
+    },
+    {
+      "Code": "413",
+      "ParentCode": "41",
+      "Name": "کرایه دریافتی از مشتری",
+      "Nature": 2,
+      "IsActive": true,
+      "Description": "کرایه دریافتی از مشتری در فاکتور فروش.",
+      "Usages": [
+        "SaleFreight"
+      ]
+    },
+    {
+      "Code": "414",
+      "ParentCode": "41",
+      "Name": "تخفیفات فروش",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "تخفیفات فروش در فاکتور فروش.",
+      "Usages": [
+        "SaleDiscount"
+      ]
+    },
+    {
+      "Code": "421",
+      "ParentCode": "42",
+      "Name": "درآمد متفرقه",
+      "Nature": 2,
+      "IsActive": true,
+      "Description": "درآمدهای غیرعملیاتی یا متفرقه طبق ماهیت معامله.",
+      "Usages": []
+    },
+    {
+      "Code": "511",
+      "ParentCode": "51",
+      "Name": "بهای کالای فروش‌رفته",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "ارزش دفتری کالای فروش‌رفته هم‌زمان با شناسایی بهای فروش.",
+      "Usages": [
+        "GoodsIssueCost"
+      ]
+    },
+    {
+      "Code": "512",
+      "ParentCode": "51",
+      "Name": "بهای خدمات ارائه‌شده",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "هزینه مستقیم خدماتی که به مشتری ارائه شده و درآمد آن شناسایی شده است.",
+      "Usages": []
+    },
+    {
+      "Code": "611",
+      "ParentCode": "61",
+      "Name": "هزینه حقوق",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "هزینه حقوق و مزایای کارکنان اداری.",
+      "Usages": []
+    },
+    {
+      "Code": "612",
+      "ParentCode": "61",
+      "Name": "هزینه اجاره",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "هزینه اجاره ساختمان یا تجهیزات اداری.",
+      "Usages": []
+    },
+    {
+      "Code": "613",
+      "ParentCode": "61",
+      "Name": "هزینه آب، برق و ارتباطات",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "هزینه آب، برق، گاز، تلفن و اینترنت مصرفی شرکت.",
+      "Usages": []
+    },
+    {
+      "Code": "614",
+      "ParentCode": "61",
+      "Name": "هزینه استهلاک",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "سهم دوره از استهلاک دارایی‌های ثابت شرکت.",
+      "Usages": []
+    },
+    {
+      "Code": "621",
+      "ParentCode": "62",
+      "Name": "هزینه حمل فروش",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "هزینه ارسال کالا به مشتری در مواردی که بر عهده شرکت است.",
+      "Usages": []
+    },
+    {
+      "Code": "631",
+      "ParentCode": "63",
+      "Name": "کارمزد بانکی",
+      "Nature": 1,
+      "IsActive": true,
+      "Description": "کارمزدهای بانکی و هزینه خدمات پرداخت.",
+      "Usages": []
+    },
+    {
+      "Code": "711",
+      "ParentCode": "71",
+      "Name": "تراز افتتاحیه",
+      "Nature": 3,
+      "IsActive": true,
+      "Description": "طرف مقابل ثبت مانده‌های ابتدای دوره از جمله ارزش موجودی افتتاحیه.",
+      "Usages": [
+        "OpeningInventoryOffset"
+      ]
+    }
+  ],
+  "ChequeDefaults": [
+    {
+      "Direction": "Received",
+      "Event": "Registration",
+      "DebitCode": "122",
+      "CreditCode": "121"
+    },
+    {
+      "Direction": "Received",
+      "Event": "Settlement",
+      "DebitCode": "112",
+      "CreditCode": "122"
+    },
+    {
+      "Direction": "Issued",
+      "Event": "Registration",
+      "DebitCode": "211",
+      "CreditCode": "212"
+    },
+    {
+      "Direction": "Issued",
+      "Event": "Settlement",
+      "DebitCode": "212",
+      "CreditCode": "112"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+@page "/m/finance/cheque-vouchers"
+@attribute [Authorize(Roles = "Admin")]
+@inject NavigationManager Navigation
+<PageTitle>اسناد چک | ووتال</PageTitle>
+
+
+<MudText Typo="Typo.body2" Class="pa-3">مدیریت اسناد چک به صفحه «چک‌ها» منتقل شده است.</MudText>
+
+@code {
+    // لینک‌های ذخیره‌شدهٔ نسخهٔ ۲۴ را به صفحهٔ فعلی منتقل می‌کنیم.
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+            Navigation.NavigateTo("m/finance/cheques?tab=vouchers", replace: true);
+    }
+}

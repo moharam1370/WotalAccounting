@@ -1,0 +1,27 @@
+<div class="wt-grid-lookup @(ShowCreate && ChildContent != null ? "has-create" : "")">
+    @if (ShowCreate && ChildContent != null)
+    {
+        <div class="create">@ChildContent</div>
+    }
+    <div class="search">
+    <MudTextField T="string" Value="@Search" ValueChanged="SearchChanged" Immediate="true" Clearable="true"
+                  Placeholder="@Placeholder" aria-label="جست‌وجو در این فهرست" Margin="Margin.Dense"
+                  Variant="Variant.Outlined" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" />
+    </div>
+    <div class="reload"><MudButton OnClick="Reload" Disabled="Disabled" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh">بازخوانی</MudButton></div>
+</div>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public bool ShowCreate { get; set; } = true;
+    [Parameter] public string Placeholder { get; set; } = "جست‌وجو در این فهرست";
+    [Parameter] public string? Search { get; set; }
+    [Parameter] public EventCallback<string> SearchChanged { get; set; }
+    [Parameter] public EventCallback Reload { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    public static bool Matches(string? query, string text) => string.IsNullOrWhiteSpace(query) ||
+        Normalize(text).Contains(Normalize(query.Trim()), StringComparison.Ordinal);
+
+    private static string Normalize(string text) => Persian.Norm(text).Replace(",", "").Replace("٬", "");
+}

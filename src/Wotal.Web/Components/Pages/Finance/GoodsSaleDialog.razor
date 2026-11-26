@@ -1,0 +1,127 @@
+@using Wotal.Warehouse.Domain
+@using Wotal.Warehouse.Services
+
+<MudDialog Class="wt-stock-dialog">
+    <DialogContent>
+        <MudForm @ref="_form">
+            <div class="quote" dir="rtl"><section><div class="quote-head">
+                <WotalSearchCombo TValue="Guid" Items="CustomerOptions" @bind-Value="_customer" Label="مشتری" Required="true" />
+                <JalaliDatePicker @bind-Value="_date" Label="تاریخ پیش‌فاکتور" ClearValueOnInvalidText="true" />
+                <MudTextField T="string" @bind-Value="_code" Label="شماره پیش‌فاکتور" Placeholder="شماره‌گذاری خودکار" MaxLength="20" Margin="Margin.Dense" Variant="Variant.Outlined" />
+            </div>
+</section>
+<section>
+    <div class="quote-heading"><h3>کالاها</h3><MudButton Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Disabled="_saving" OnClick="() => _lines.Add(new SaleLineInput { Quantity = 1 })">افزودن کالا</MudButton></div>
+    @foreach (var line in _lines)
+    {
+        <div class="quote-row" @key="line">
+            <div class="quote-item"><WotalSearchCombo TValue="Guid" Items="ItemOptions" @bind-Value="line.ItemId" Label="کالا" Required="true" Disabled="_saving" /></div>
+            @Amounts(line)
+            <MudButton Size="Size.Small" Color="Color.Primary" OnClick="PriceReport" Disabled="_saving">قیمت‌یابی</MudButton>
+            <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" aria-label="حذف کالا" Disabled="_saving" OnClick="() => _lines.Remove(line)" />
+        </div>
+    }
+</section>
+<section><div class="quote-grid">
+    <WotalSearchCombo TValue="Guid?" Items="ServiceOptions" Clearable="true" Label="خدمت (اختیاری)" Value="_serviceId" ValueChanged="ChangeService" Disabled="_saving" />
+    <MudTextField T="decimal?" Class="wt-grouped-number" @bind-Value="_amount" Label="مبلغ خدمت (تومان)" Required="@_serviceId.HasValue" Disabled="@(_saving || !_serviceId.HasValue)" Culture="@System.Globalization.CultureInfo.InvariantCulture" Format="#,##0" Immediate="true" Margin="Margin.Dense" Variant="Variant.Outlined" />
+    <MudTextField T="decimal?" Class="wt-grouped-number" @bind-Value="_freight" Label="کرایه (تومان)" Disabled="_saving" Culture="@System.Globalization.CultureInfo.InvariantCulture" Format="#,##0" Immediate="true" Margin="Margin.Dense" Variant="Variant.Outlined" />
+    <MudTextField T="decimal?" Class="wt-grouped-number" @bind-Value="_discount" Label="تخفیف (تومان)" Disabled="_saving" Culture="@System.Globalization.CultureInfo.InvariantCulture" Format="#,##0" Immediate="true" Margin="Margin.Dense" Variant="Variant.Outlined" />
+    <MudCheckBox T="bool" Value="_formal" ValueChanged="FormalChanged" Disabled="_saving" Label="فاکتور رسمی" />
+    <MudTextField T="decimal?" Class="wt-grouped-number" @bind-Value="_tax" Label="مالیات (تومان)" Disabled="@(_saving || !_formal)" Culture="@System.Globalization.CultureInfo.InvariantCulture" Format="#,##0" Immediate="true" Margin="Margin.Dense" Variant="Variant.Outlined" />
+</div></section>
+<details class="quote-notes"><summary>توضیحات</summary>
+    <MudTextField T="string" @bind-Value="_notes" Label="توضیحات فاکتور" MaxLength="500" Disabled="_saving" Margin="Margin.Dense" Variant="Variant.Outlined" />
+</details>
+<div class="quote-summary">
+    <span>جمع کالاها <strong>@MoneyAmount.FormatWithUnit(Total)</strong></span>
+    <span>قابل پرداخت <strong>@MoneyAmount.FormatWithUnit(Net)</strong></span>
+</div>
+            @if (_error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3">@_error</MudAlert>
+            }
+        </div></MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()" Disabled="_saving">انصراف</MudButton>
+        <MudButton OnClick="Save" Color="Color.Primary" Variant="Variant.Filled" Disabled="_saving">
+            ثبت پیش‌فاکتور
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public GoodsSaleService Service { get; set; } = default!;
+    [Parameter] public FiscalYear Year { get; set; } = default!;
+    [Parameter] public List<StockItem> Items { get; set; } = [];
+    [Parameter] public List<Person> Customers { get; set; } = [];
+    private readonly Guid _request = Guid.CreateVersion7();
+    private string? _code, _notes;
+    private decimal? _tax, _freight, _discount;
+    private Guid? _serviceId;
+    private List<SaleCatalogService> _catalog = [];
+    private IEnumerable<WotalSearchOption<Guid?>> ServiceOptions =>
+        _catalog.Select(x => new WotalSearchOption<Guid?>(x.Id, x.Title));
+    private decimal? _amount;
+    private void ChangeService(Guid? id)
+    {
+        if (_serviceId == id) return;
+        _serviceId = id;
+        _amount = _catalog.FirstOrDefault(x => x.Id == id)?.Fee;
+    }
+    private decimal Net => GoodsSale.CalculateTotal(Total, Safe(_amount), Safe(_freight), Safe(_discount), _formal ? Safe(_tax) : 0);
+    private static decimal Safe(decimal? value) => value is >= 0 and <= 999999999999999999m ? value.Value : 0;
+    private void FormalChanged(bool value) { _formal = value; if (!value) _tax = null; }
+    private bool _formal;
+    private MudForm _form = default!;
+    private Guid _customer;
+    private DateTime? _date;
+    private bool _saving;
+    private string? _error;
+    private List<SaleLineInput> _lines = [];
+
+    private IEnumerable<WotalSearchOption<Guid>> CustomerOptions =>
+        Customers.Select(x => new WotalSearchOption<Guid>(x.Id, x.Name));
+    private IEnumerable<WotalSearchOption<Guid>> ItemOptions =>
+        Items.Select(x => new WotalSearchOption<Guid>(x.Id, $"{Persian.Digits(x.Code)} — {x.Name}"));
+
+    private decimal Total => _lines.Sum(line =>
+        line.Quantity is > 0 and <= 999_999_999.999m && line.UnitCostToman is >= 0 and <= 999_999_999_999m
+            ? Math.Round(line.Quantity.Value * line.UnitCostToman.Value, 0, MidpointRounding.AwayFromZero) : 0);
+
+    [Inject] private WotalToastService Toast { get; set; } = default!;
+    private void PriceReport() => Toast.Info("گزارش سوابق قیمت فروش این کالا در مرحله بعد اضافه می‌شود.");
+    private RenderFragment Amounts(SaleLineInput line) => @<div class="quote-amounts">
+        <MudTextField Class="wt-grouped-number" T="decimal?" @bind-Value="line.Quantity" Immediate="true" InputMode="@(InputMode.@decimal)" Culture="@System.Globalization.CultureInfo.InvariantCulture" Format="#,##0.###"
+                         Label="تعداد" Required="true" RequiredError="تعداد را وارد کنید."
+                         Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_saving" />
+        <MudTextField Class="wt-grouped-number" T="decimal?" @bind-Value="line.UnitCostToman" Immediate="true" InputMode="@(InputMode.@decimal)" Culture="@System.Globalization.CultureInfo.InvariantCulture" Format="#,##0"
+                         Label="قیمت فروش واحد (تومان)" Required="true" RequiredError="قیمت فروش واحد را وارد کنید."
+                         Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_saving" />
+    </div>;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _date = DateTime.Today >= Year.StartDate && DateTime.Today <= Year.EndDate ? DateTime.Today : Year.StartDate.Date;
+        _catalog = await Service.CatalogAsync();
+        _lines = [];
+    }
+
+    private async Task Save()
+    {
+        if (_saving) return;
+
+        _saving = true;
+        _error = null;
+        try
+        {
+            await _form.ValidateAsync();
+            if (!_form.IsValid) return;
+            _error = await Service.SaveQuoteAsync(_request, _customer, _date, _code, _lines, _tax ?? 0, _notes, _formal, _serviceId, _freight ?? 0, _discount ?? 0, _amount);
+            if (_error is null) Dialog.Close(DialogResult.Ok(_customer));
+        }
+        finally { _saving = false; }
+    }
+}

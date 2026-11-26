@@ -1,0 +1,19 @@
+/* Update 23: exclusively styles the NEW company bank accounts page/dialog.
+   Do not alter WotalActionBar, existing searchable combo, or other dialogs. */
+.wt-bank-dialog .mud-dialog-title { padding: 13px 18px 8px; }
+.wt-bank-dialog .mud-dialog-content { padding: 9px 16px 6px; }
+.wt-bank-form { width: 100%; max-width: 100%; }
+.wt-bank-form__grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr));
+    gap: 9px 12px; align-items: start; }
+.wt-bank-form__grid > * { min-width: 0; }
+/* Scoped alignment: dense MudAutocomplete and MudTextField use different outer margins. */
+.wt-bank-form__grid .mud-input-control { margin-top: 0 !important; margin-bottom: 0 !important; }
+.wt-bank-identifier input { text-align: center !important; direction: ltr; font-variant-numeric: tabular-nums; }
+.wt-bank-id-cell { text-align: center !important; direction: ltr; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.wt-bank-form__checkbox { display:flex; align-items: center; min-height: 40px; }
+.wt-bank-hint { display: block; margin: 5px 2px 0; }
+.wt-bank-actions { display: flex; gap: 3px; flex-wrap: wrap; }
+@media(max-width: 580px) {
+    .wt-bank-form__grid { grid-template-columns: minmax(0,1fr); gap: 9px; }
+    .wt-bank-dialog .mud-dialog-content { padding: 8px 10px 5px; }
+}

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Wotal.SharedKernel\Wotal.SharedKernel.csproj" />
+    <ProjectReference Include="..\Wotal.Platform\Wotal.Platform.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Data/Wotal-Base-Chart.json" LogicalName="Wotal.Finance.BaseChart.json" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,13 @@
+@page "/m/warehouse/opening-stock"
+@attribute [Authorize(Policy = "warehouse.opening-stock")]
+<PageTitle>ثبت موجودی اولیه | ووتال</PageTitle>
+
+
+@if (Opening.HasValue)
+{
+    <a href="m/warehouse/opening-stock">همهٔ برگه‌ها</a>
+}
+<StockOpeningPage SourceId="Opening" />
+@code {
+    [SupplyParameterFromQuery] public Guid? Opening { get; set; }
+}

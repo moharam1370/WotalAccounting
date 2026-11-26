@@ -1,0 +1,38 @@
+@inject IEnumerable<IModuleDefinition> Modules
+@inject AuthenticationStateProvider Auth
+
+<MudNavMenu>
+    <MudNavLink Href="./" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">داشبورد</MudNavLink>
+    @foreach (var m in Modules.OrderBy(x => x.Order))
+    {
+        @if (m.Menu.Any(Allowed))
+        {
+            <MudNavGroup Title="@m.Title" Icon="@IconFor(m.Key)" Expanded="false">
+                @foreach (var n in m.Menu) { <NavItem Item="n" Allowed="Allowed" /> }
+            </MudNavGroup>
+        }
+    }
+</MudNavMenu>
+
+@code {
+    private System.Security.Claims.ClaimsPrincipal? _user;
+
+    protected override async Task OnInitializedAsync() => _user = (await Auth.GetAuthenticationStateAsync()).User;
+
+    private bool Allowed(MenuNode n) =>
+        n.Children is { Count: > 0 } ? n.Children.Any(Allowed)
+        : n.Permission is null || _user is null || _user.IsInRole("Admin") || _user.HasClaim("perm", n.Permission);
+
+    private static string IconFor(string key) => key switch
+    {
+        "hr" => Icons.Material.Filled.Groups,
+        "finance" => Icons.Material.Filled.AccountBalance,
+        "quality" => Icons.Material.Filled.FactCheck,
+        "payroll" => Icons.Material.Filled.Payments,
+        "warehouse" => Icons.Material.Filled.Warehouse,
+        "production" => Icons.Material.Filled.PrecisionManufacturing,
+        "crm" => Icons.Material.Filled.Loyalty,
+        "design" => Icons.Material.Filled.DesignServices,
+        _ => Icons.Material.Filled.Settings
+    };
+}

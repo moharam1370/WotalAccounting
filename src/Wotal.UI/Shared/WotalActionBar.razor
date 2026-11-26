@@ -1,0 +1,28 @@
+@* Wotal: one shared toolbar layout for filters + add action.
+   Native CSS Grid deliberately avoids MudGrid breakpoint sizing/padding. *@
+<div class="wt-actionbar @(SecondaryFilter is null ? "" : "wt-actionbar--two") @(!ShowAction || ActionButton is null ? "wt-actionbar--no-action" : "")">
+    <div class="wt-actionbar__field wt-actionbar__primary">
+        <div class="wt-actionbar__caption">@PrimaryLabel</div>
+        <div class="wt-actionbar__control">@PrimaryFilter</div>
+    </div>
+    @if (SecondaryFilter is not null)
+    {
+        <div class="wt-actionbar__field wt-actionbar__secondary">
+            <div class="wt-actionbar__caption">@SecondaryLabel</div>
+            <div class="wt-actionbar__control">@SecondaryFilter</div>
+        </div>
+    }
+    @if (ShowAction && ActionButton is not null)
+    {
+        <div class="wt-actionbar__action">@ActionButton</div>
+    }
+</div>
+
+@code {
+    [Parameter] public string PrimaryLabel { get; set; } = "";
+    [Parameter] public string SecondaryLabel { get; set; } = "";
+    [Parameter, EditorRequired] public RenderFragment PrimaryFilter { get; set; } = default!;
+    [Parameter] public RenderFragment? SecondaryFilter { get; set; }
+    [Parameter] public RenderFragment? ActionButton { get; set; }
+    [Parameter] public bool ShowAction { get; set; } = true;
+}

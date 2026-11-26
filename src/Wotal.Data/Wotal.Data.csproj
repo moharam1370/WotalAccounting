@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Wotal.SharedKernel\Wotal.SharedKernel.csproj" />
+    <ProjectReference Include="..\Wotal.Platform\Wotal.Platform.csproj" />
+    <ProjectReference Include="..\Wotal.Hr\Wotal.Hr.csproj" />
+    <ProjectReference Include="..\Wotal.Finance\Wotal.Finance.csproj" />
+    <ProjectReference Include="..\Wotal.Quality\Wotal.Quality.csproj" />
+    <ProjectReference Include="..\Wotal.Payroll\Wotal.Payroll.csproj" />
+    <ProjectReference Include="..\Wotal.Warehouse\Wotal.Warehouse.csproj" />
+    <ProjectReference Include="..\Wotal.Production\Wotal.Production.csproj" />
+    <ProjectReference Include="..\Wotal.Crm\Wotal.Crm.csproj" />
+    <ProjectReference Include="..\Wotal.Design\Wotal.Design.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,46 @@
+@implements IDisposable
+@inject WotalToastService Toast
+
+<div class="wt-toasts" aria-live="polite" aria-atomic="false">
+    @foreach (var item in Toast.Messages)
+    {
+        <section @key="item.Id" class="wt-toast wt-toast--@item.Kind.ToString().ToLowerInvariant()"
+                 style="@($"--wt-duration: {item.DurationMilliseconds}ms;")"
+                 role="@(item.Kind == WotalToastKind.Error ? "alert" : "status")">
+            <span class="wt-toast__symbol" aria-hidden="true">@Symbol(item.Kind)</span>
+            <div class="wt-toast__content">
+                <div class="wt-toast__title">@item.Title</div>
+                <div class="wt-toast__message">@item.Body</div>
+            </div>
+            <button class="wt-toast__close" type="button" aria-label="بستن اعلان"
+                    @onclick="() => Toast.Dismiss(item.Id)">×</button>
+            <div class="wt-toast__progress" aria-hidden="true"></div>
+        </section>
+    }
+</div>
+
+@code {
+    private bool _disposed;
+
+    protected override void OnInitialized() => Toast.Changed += Update;
+
+    private void Update()
+    {
+        if (!_disposed)
+            _ = InvokeAsync(StateHasChanged);
+    }
+
+    private static string Symbol(WotalToastKind kind) => kind switch
+    {
+        WotalToastKind.Success => "✓",
+        WotalToastKind.Warning => "!",
+        WotalToastKind.Error => "×",
+        _ => "i"
+    };
+
+    public void Dispose()
+    {
+        _disposed = true;
+        Toast.Changed -= Update;
+    }
+}

@@ -1,0 +1,5 @@
+.attention{display:inline-flex;gap:.2rem}
+.attention a{position:relative;display:grid;place-items:center;width:2.55rem;height:2.75rem;color:inherit}
+.attention b{position:absolute;inset-block-start:0;inset-inline-end:0;border-radius:1rem;background:#973650;color:white;font: bold .68rem/1.2rem 'Samim FD',sans-serif;min-width:1.2rem;text-align:center;padding:0 .15rem}
+@media(max-width:430px){.attention a{width:2rem}}
+@media(max-width:540px){.attention{min-width:2rem;max-width:100%;overflow-x:auto;scroll-snap-type:x proximity}.attention a{flex:0 0 2rem;scroll-snap-align:start}}

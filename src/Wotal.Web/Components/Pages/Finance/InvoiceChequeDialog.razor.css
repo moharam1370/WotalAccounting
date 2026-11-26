@@ -1,0 +1,2 @@
+.invoice-cheques ::deep .mud-table-cell, .invoice-cheques strong, .invoice-cheques p { font-family:"Samim FD",sans-serif; text-align:center; }
+.invoice-cheques ::deep .mud-input-control { min-width:0; }

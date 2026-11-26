@@ -1,0 +1,111 @@
+@page "/"
+@using System.Text.Json
+@using Microsoft.EntityFrameworkCore
+@using Wotal.Data
+@inject IEnumerable<IModuleDefinition> Modules
+@inject AuthenticationStateProvider Auth
+@inject IServiceScopeFactory Scopes
+@inject WotalToastService Toast
+
+<PageTitle>داشبورد من</PageTitle>
+<div class="dashboard-head">
+    <MudText Typo="Typo.h5">داشبورد من</MudText>
+    @if (_ready && !_editing)
+    {
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="Edit">چیدمان داشبورد</MudButton>
+    }
+</div>
+@if (_editing)
+{
+    <section class="layout-editor" aria-label="چیدمان میان‌برها">
+    <WotalSearchCombo TValue="string" Items="AvailableOptions" Value="@string.Empty" ValueChanged="Add" @key="_draft.Count"
+                      Label="افزودن میان‌بر" Placeholder="جستجوی بخش یا نام منو" Disabled="_saving" />
+    @foreach (var path in _draft.ToArray())
+    {
+        <div class="layout-row" @key="path">
+            <span>@_available[path]</span><div class="layout-actions">
+            <MudIconButton aria-label="بالاتر" Icon="@Icons.Material.Filled.ArrowUpward" Disabled="@(_saving || path == _draft.First())" OnClick="() => Move(path,-1)" />
+            <MudIconButton aria-label="پایین‌تر" Icon="@Icons.Material.Filled.ArrowDownward" Disabled="@(_saving || path == _draft.Last())" OnClick="() => Move(path,1)" />
+            <MudIconButton Disabled="_saving" aria-label="حذف میان‌بر" Icon="@Icons.Material.Filled.Close" OnClick="() => Remove(path)" />
+            </div>
+        </div>
+    }
+    <footer class="layout-footer"><MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="_saving" OnClick="Save">ذخیره چیدمان</MudButton>
+    <MudButton Disabled="_saving" OnClick="() => _editing = false">انصراف</MudButton></footer>
+    </section>
+}
+else if (_ready)
+{
+    @if (_links.Count == 0) { <p>از «چیدمان داشبورد» بخش‌های کاری خود را انتخاب کنید.</p> }
+    <nav class="dashboard-links" aria-label="میان‌برهای من">
+        @foreach (var path in _links)
+        {
+            <a href="@path.TrimStart('/')" class="dashboard-link"><span>@_available[path]</span><span aria-hidden="true">‹</span></a>
+        }
+    </nav>
+}
+
+@code {
+    private readonly Dictionary<string,string> _available = new();
+    private List<string> _links = [], _draft = [];
+    private IEnumerable<WotalSearchOption<string>> AvailableOptions => _available
+        .Where(link => !_draft.Contains(link.Key))
+        .Select(link => new WotalSearchOption<string>(link.Key, link.Value));
+    private Guid _id;
+    private bool _ready, _editing, _saving;
+    private string? _original;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await Auth.GetAuthenticationStateAsync()).User;
+        if (!Guid.TryParse(user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out _id)) return;
+        foreach (var module in Modules.OrderBy(m => m.Order))
+            Collect(module.Menu, module.Title);
+
+        void Collect(IEnumerable<MenuNode> nodes, string prefix)
+        {
+            foreach (var node in nodes)
+            {
+                if (node.Permission != null && !user.IsInRole("Admin") && !user.HasClaim("perm", node.Permission)) continue;
+                if (node.Children is { Count: > 0 }) Collect(node.Children, prefix);
+                else if (!string.IsNullOrWhiteSpace(node.Href)) _available.TryAdd(node.Href, prefix + " · " + node.Title);
+            }
+        }
+
+        using var scope = Scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<WotalDbContext>();
+        _original = await db.Set<AppUser>().Where(u => u.Id == _id).Select(u => u.DashboardLinksJson).SingleAsync();
+        var layout = _original == null ? _available.Keys.Take(4).ToList() : JsonSerializer.Deserialize<List<string>>(_original) ?? [];
+        _links = layout.Where(_available.ContainsKey).Distinct().ToList();
+        _ready = true;
+    }
+
+    private void Edit() { _draft = [.. _links]; _editing = true; }
+    private void Add(string? path) { if (path != null && _available.ContainsKey(path) && !_draft.Contains(path)) _draft.Add(path); }
+    private void Remove(string path) => _draft.Remove(path);
+    private void Move(string path, int direction)
+    {
+        var from = _draft.IndexOf(path);
+        var to = from + direction;
+        if (from >= 0 && to >= 0 && to < _draft.Count)
+            (_draft[from], _draft[to]) = (_draft[to], _draft[from]);
+    }
+    private async Task Save()
+    {
+        if (_saving) return;
+        _saving = true;
+        try
+        {
+            using var scope = Scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<WotalDbContext>();
+            var saved = _draft.ToList();
+            var json = JsonSerializer.Serialize(saved);
+            var changed = await db.Set<AppUser>().Where(u => u.Id == _id && u.DashboardLinksJson == _original)
+                .ExecuteUpdateAsync(p => p.SetProperty(u => u.DashboardLinksJson, json));
+            if (changed == 0) { Toast.Error("چیدمان در تب دیگری تغییر کرده است. صفحه را تازه کنید."); return; }
+            _original = json; _links = saved; _editing = false;
+        }
+        catch (Exception) { Toast.Error("ذخیره چیدمان انجام نشد. دوباره تلاش کنید."); }
+        finally { _saving = false; }
+    }
+}

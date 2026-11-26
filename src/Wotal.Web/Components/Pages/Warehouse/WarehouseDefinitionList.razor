@@ -1,0 +1,150 @@
+@using Wotal.Warehouse.Domain
+@using Wotal.Warehouse.Services
+@typeparam TDefinition where TDefinition : Entity, IWarehouseDefinition, new()
+@inherits OwningComponentBase
+@inject ICurrentContext CurrentContext
+@inject IDialogService Dialogs
+@inject WotalToastService Toast
+
+<MudPaper Class="glass-card pa-3 my-3">
+    <WotalActionBar PrimaryLabel="جستجو">
+        <PrimaryFilter>
+            <MudTextField @bind-Value="_query" Immediate="true" Clearable="true"
+                          Placeholder="جستجو در نام یا کد" aria-label="جستجو"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </PrimaryFilter>
+        <ActionButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                       Disabled="_busy" OnClick="() => Edit(null)">@Title جدید</MudButton>
+        </ActionButton>
+    </WotalActionBar>
+</MudPaper>
+
+<MudTable T="TDefinition" Items="Filtered" Dense="true" Hover="true" Striped="true" Breakpoint="Breakpoint.Sm"
+          RowsPerPage="10" Loading="_loading" @key="CompanyId">
+    <HeaderContent>
+        <MudTh>کد</MudTh><MudTh>نام</MudTh>
+        @if (IsItem)
+        {
+            <MudTh>دسته‌بندی</MudTh><MudTh>واحد شمارش</MudTh>
+        }
+        <MudTh>وضعیت</MudTh><MudTh Class="wt-actions-cell">عملیات</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="کد">@Persian.Digits(context.Code)</MudTd>
+        <MudTd DataLabel="نام">@context.Name</MudTd>
+        @if (context is StockItem item)
+        {
+            <MudTd DataLabel="دسته‌بندی">@DisplayName(_categories, item.CategoryId)</MudTd>
+            <MudTd DataLabel="واحد شمارش">@DisplayName(_units, item.UnitId)</MudTd>
+        }
+        <MudTd DataLabel="وضعیت">@(context.IsActive ? "فعال" : "غیرفعال")</MudTd>
+        <MudTd DataLabel="عملیات" Class="wt-actions-cell"><div class="wt-row-actions">
+            <MudButton Size="Size.Small" Color="Color.Primary" Disabled="_busy"
+                       OnClick="() => Edit(context)">ویرایش</MudButton>
+        </div></MudTd>
+    </RowTemplate>
+    <NoRecordsContent>موردی پیدا نشد.</NoRecordsContent>
+    <PagerContent><MudTablePager RowsPerPageString="تعداد در صفحه" /></PagerContent>
+</MudTable>
+
+@code {
+    [Parameter] public Guid CompanyId { get; set; }
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+
+    private WarehouseCatalogService Catalog => ScopedServices.GetRequiredService<WarehouseCatalogService>();
+    private static bool IsItem => typeof(TDefinition) == typeof(StockItem);
+    private List<TDefinition> _rows = [];
+    private List<ItemCategory> _categories = [];
+    private List<StockUnit> _units = [];
+    private Guid _loadedCompany;
+    private bool _busy;
+    private bool _loading;
+    private string? _query;
+
+    private IEnumerable<TDefinition> Filtered
+    {
+        get
+        {
+            var search = Persian.Norm(_query).Trim();
+            return _rows.Where(x => Persian.Norm($"{x.Code} {x.Name}").Contains(search, StringComparison.Ordinal));
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        ScopedServices.GetRequiredService<ICurrentContext>().CopyFrom(CurrentContext);
+        if (_loadedCompany == CompanyId) return;
+        _loadedCompany = CompanyId;
+        _query = null;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        _loading = _busy = true;
+        try
+        {
+            _rows = await Catalog.ListAsync<TDefinition>(CompanyId);
+            if (IsItem) await LoadItemOptions();
+        }
+        finally { _loading = _busy = false; }
+    }
+
+    private async Task LoadItemOptions()
+    {
+        _categories = await Catalog.ListAsync<ItemCategory>(CompanyId);
+        _units = await Catalog.ListAsync<StockUnit>(CompanyId);
+    }
+
+    private async Task Edit(TDefinition? row)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            var input = row is null ? new TDefinition { CompanyId = CompanyId } : (TDefinition)row.ShallowCopy();
+            if (await ShowEditor(input, row is null, Title, Form(input)))
+                await Load();
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task<bool> ShowEditor<T>(T input, bool isNew, string title, RenderFragment body)
+        where T : Entity, IWarehouseDefinition
+    {
+        Func<Task<bool>> save = async () =>
+        {
+            ScopedServices.GetRequiredService<ICurrentContext>().CopyFrom(CurrentContext);
+            var error = await Catalog.SaveAsync(input.CompanyId, input, isNew);
+            if (error is null) return true;
+            Toast.Error(error);
+            return false;
+        };
+
+        var dialog = await Dialogs.ShowAsync<EditDialog>(isNew ? $"{title} جدید" : $"ویرایش {title}",
+            new DialogParameters<EditDialog> { { x => x.Body, body }, { x => x.OnSave, save } },
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, BackdropClick = false });
+        return (await dialog.Result) is { Canceled: false };
+    }
+
+    private RenderFragment Form(TDefinition input) => @<div>
+        <WarehouseDefinitionFields Input="input" />
+        @if (input is StockItem item)
+        {
+            <MudGrid Spacing="2" Class="mt-1">
+                <MudItem xs="12" sm="6">
+                    <WarehouseDefinitionPicker TDefinition="ItemCategory" CompanyId="item.CompanyId"
+                                               @bind-Value="item.CategoryId" Title="دسته‌بندی" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <WarehouseDefinitionPicker TDefinition="StockUnit" CompanyId="item.CompanyId"
+                                               @bind-Value="item.UnitId" Title="واحد شمارش" />
+                </MudItem>
+            </MudGrid>
+        }
+    </div>;
+
+    private static string DisplayName<T>(IEnumerable<T> rows, Guid id) where T : Entity, IWarehouseDefinition =>
+        rows.FirstOrDefault(x => x.Id == id)?.Name ?? "—";
+}

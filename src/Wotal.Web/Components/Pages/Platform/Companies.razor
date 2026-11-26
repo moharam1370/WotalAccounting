@@ -1,0 +1,114 @@
+@page "/m/platform/companies"
+@attribute [Authorize(Roles = "Admin")]
+@inherits OwningComponentBase
+@inject ICurrentContext Current
+@inject IDialogService Dialogs
+@inject WotalToastService Toast
+<PageTitle>شرکت‌ها | ووتال</PageTitle>
+
+
+<MudText Typo="Typo.h5" Class="mb-3">شرکت‌ها</MudText>
+<MudPaper Class="glass-card pa-3 mb-3">
+    <WotalActionBar PrimaryLabel="جستجو">
+        <PrimaryFilter>
+            <MudTextField @bind-Value="_q" Immediate="true" Placeholder="جستجو میان شرکت‌ها" aria-label="جستجو" Variant="Variant.Outlined"
+                          Margin="Margin.Dense" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" />
+        </PrimaryFilter>
+        <ActionButton>
+            <MudButton OnClick="() => Edit(null)" Variant="Variant.Filled" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Add" aria-label="شرکت جدید">شرکت جدید</MudButton>
+        </ActionButton>
+    </WotalActionBar>
+</MudPaper>
+
+<MudTable Items="Filtered()" T="Company" Breakpoint="Breakpoint.Sm" Hover="true" Striped="true" Dense="true" RowsPerPage="10">
+    <HeaderContent><MudTh>کد</MudTh><MudTh>نام شرکت</MudTh><MudTh Class="wt-actions-cell">عملیات</MudTh></HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="کد">@context.Code</MudTd>
+        <MudTd DataLabel="نام شرکت">@context.Name</MudTd>
+        <MudTd DataLabel="عملیات" Class="wt-actions-cell"><div class="wt-row-actions">
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => Edit(context)" />
+            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="() => Remove(context)" />
+        </div></MudTd>
+    </RowTemplate>
+    <NoRecordsContent>موردی پیدا نشد.</NoRecordsContent>
+    <PagerContent><MudTablePager RowsPerPageString="تعداد در صفحه" InfoFormat="{first_item}-{last_item} از {all_items}" /></PagerContent>
+</MudTable>
+
+@code {
+    private Wotal.Warehouse.Services.StockOpeningService StockOpenings => ScopedServices.GetRequiredService<Wotal.Warehouse.Services.StockOpeningService>();
+    private Wotal.Finance.Services.FinanceChequeService ChequeService => ScopedServices.GetRequiredService<Wotal.Finance.Services.FinanceChequeService>();
+    private Wotal.Finance.Services.AccountCatalogService AccountCatalog => ScopedServices.GetRequiredService<Wotal.Finance.Services.AccountCatalogService>();
+    private CrudService<Company> Svc => ScopedServices.GetRequiredService<CrudService<Company>>();
+    List<Company> _all = new();
+    string _q = "";
+    Company _m = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        ScopedServices.GetRequiredService<ICurrentContext>().UserName = Current.UserName;
+        await Load();
+    }
+    async Task Load() => _all = await Svc.ListAsync(q => q.OrderBy(c => c.Code));
+
+    IEnumerable<Company> Filtered() => string.IsNullOrWhiteSpace(_q) ? _all
+        : _all.Where(c => Persian.Norm($"{c.Code} {c.Name}").Contains(Persian.Norm(_q)));
+
+    RenderFragment Form() => @<MudGrid Spacing="2">
+        <MudItem xs="12" sm="4"><MudTextField @bind-Value="_m.Code" Label="کد (خالی = خودکار)" HelperText="فقط عدد؛ در صورت خالی‌بودن، کد بعدی خودکار ثبت می‌شود" Variant="Variant.Outlined" /></MudItem>
+        <MudItem xs="12" sm="8"><MudTextField @bind-Value="_m.Name" Label="نام شرکت" Required="true" RequiredError="نام الزامی است" Variant="Variant.Outlined" /></MudItem>
+    </MudGrid>;
+
+    async Task Edit(Company? c)
+    {
+        _m = c is null ? new Company() : (Company)c.ShallowCopy();
+        // خطای کد نامعتبر یا تکراری نباید پنجرهٔ ثبت شرکت را ببندد.
+        Func<Task<bool>> save = async () =>
+        {
+            if (string.IsNullOrWhiteSpace(_m.Name))
+            {
+                Toast.Error("نام شرکت الزامی است.");
+                return false;
+            }
+            var err = await Svc.SaveAsync(_m, c is null);
+            if (err is null)
+            {
+                if (c is null)
+                {
+                    // پس از ثبت شرکت جدید، کدینگ اولیه همان لحظه در دیتابیس ایجاد می‌شود.
+                    var catalogError = await AccountCatalog.EnsureInitialChartAsync(_m.Id);
+                    if (catalogError is not null)
+                        Toast.Error($"شرکت ذخیره شد ولی ایجاد کدینگ اولیه ناموفق بود: {catalogError}");
+                }
+                return true;
+            }
+            Toast.Error(err);
+            return false;
+        };
+        var d = await Dialogs.ShowAsync<EditDialog>(c is null ? "شرکت جدید" : "ویرایش شرکت",
+            new DialogParameters<EditDialog> { { x => x.Body, Form() }, { x => x.OnSave, save } },
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        if ((await d.Result) is { Canceled: false })
+        {
+            await Load();
+            Toast.Success("اطلاعات شرکت ذخیره شد.");
+        }
+    }
+
+    async Task Remove(Company c)
+    {
+        if (await Dialogs.ShowMessageBoxAsync("حذف", $"«{c.Name}» حذف شود؟", yesText: "حذف", cancelText: "انصراف") != true) return;
+        if (await ChequeService.HasCompanyUsageAsync(c.Id))
+        {
+            Toast.Error("این شرکت دارای چک ثبت‌شده است و قابل حذف نیست.");
+            return;
+        }
+        if (await StockOpenings.HasCompanyOpeningsAsync(c.Id))
+        {
+            Toast.Error("این شرکت دارای گردش انبار است و قابل حذف نیست.");
+            return;
+        }
+        var err = await Svc.DeleteAsync(c);
+        if (err is null) { await Load(); Toast.Success("حذف شد"); } else Toast.Error(err);
+    }
+}

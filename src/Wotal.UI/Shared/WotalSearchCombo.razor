@@ -1,0 +1,65 @@
+@typeparam TValue
+@using Wotal.SharedKernel
+
+@* Safety: MudAutocomplete is bound directly to the original scalar TValue (Guid?, enum, string).
+   The option record is used only for lookup/filtering, never as Value.
+   There is intentionally no OnParametersSet state synchronization or extra event callback. *@
+<MudAutocomplete T="TValue"
+                 Value="@Value"
+                 ValueChanged="@ValueChanged"
+                 SearchFunc="@SearchAsync"
+                 ToStringFunc="@DisplayText"
+                 Label="@Label"
+                 Placeholder="@Placeholder"
+                 Variant="Variant.Outlined"
+                 Margin="Margin.Dense"
+                 FullWidth="true"
+                 Dense="true"
+                 Required="@Required"
+                 RequiredError="@RequiredError"
+                 Clearable="@Clearable"
+                 Disabled="@Disabled"
+                 OpenOnFocus="true"
+                 MinCharacters="0"
+                 MaxItems="1000"
+                 Strict="false"
+                 CoerceText="true"
+                 CoerceValue="false"
+                 ResetValueOnEmptyText="false">
+    <NoItemsTemplate>
+        <MudText Typo="Typo.body2" Class="pa-2">موردی پیدا نشد.</MudText>
+    </NoItemsTemplate>
+</MudAutocomplete>
+
+@code {
+    [Parameter] public IEnumerable<WotalSearchOption<TValue>> Items { get; set; } = Array.Empty<WotalSearchOption<TValue>>();
+    [Parameter] public TValue Value { get; set; } = default!;
+    [Parameter] public EventCallback<TValue> ValueChanged { get; set; }
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public bool Clearable { get; set; }
+    [Parameter] public bool Required { get; set; }
+    [Parameter] public string RequiredError { get; set; } = "انتخاب الزامی است.";
+    [Parameter] public bool Disabled { get; set; }
+
+    private string DisplayText(TValue value)
+    {
+        if (value is null) return string.Empty;
+        return Items.FirstOrDefault(item => EqualityComparer<TValue>.Default.Equals(item.Value, value))?.Text ?? string.Empty;
+    }
+
+    private Task<IEnumerable<TValue>> SearchAsync(string? input, CancellationToken cancellationToken)
+    {
+        // Always return a snapshot: no state mutations, no ValueChanged during typing.
+        if (cancellationToken.IsCancellationRequested)
+            return Task.FromResult<IEnumerable<TValue>>(Array.Empty<TValue>());
+
+        var term = Persian.Norm(input).Trim();
+        var filtered = string.IsNullOrEmpty(term)
+            ? Items
+            : Items.Where(item => Persian.Norm($"{item.Text} {item.SearchTerms}")
+                .Contains(term, StringComparison.Ordinal));
+
+        return Task.FromResult<IEnumerable<TValue>>(filtered.Select(item => item.Value).ToArray());
+    }
+}

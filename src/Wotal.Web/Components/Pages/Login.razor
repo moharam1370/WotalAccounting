@@ -1,0 +1,53 @@
+@page "/login"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout LoginLayout
+@inject SignInManager<AppUser> SignIn
+@inject UserManager<AppUser> UserMgr
+@inject NavigationManager Nav
+
+<PageTitle>ورود</PageTitle>
+<div class="wt-login">
+    <div class="glass-card wt-login-card">
+        <h2>ورود به Wotal</h2>
+        <EditForm Model="Input" FormName="login" OnValidSubmit="DoLogin" method="post">
+            <label>نام کاربری</label>
+            <InputText @bind-Value="Input.UserName" class="wt-input ltr" autocomplete="username" />
+            <label>رمز عبور</label>
+            <InputText type="password" @bind-Value="Input.Password" class="wt-input ltr" autocomplete="current-password" />
+            @if (_error is not null) { <div class="wt-error">@_error</div> }
+            <button class="wt-btn" type="submit">ورود</button>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromForm] private LoginInput Input { get; set; } = new();
+    private string? _error;
+
+    private async Task DoLogin()
+    {
+        var user = await UserMgr.FindByNameAsync(Input.UserName);
+        if (user is not null && !user.IsActive && await UserMgr.CheckPasswordAsync(user, Input.Password))
+        {
+            _error = "حساب کاربری شما غیرفعال است. با مدیر سیستم تماس بگیرید.";
+            return;
+        }
+
+        var r = await SignIn.PasswordSignInAsync(Input.UserName, Input.Password, isPersistent: false, lockoutOnFailure: true);
+        if (r.Succeeded)
+        {
+            Nav.NavigateTo("/workspace", forceLoad: true);
+        }
+        else if (r.IsLockedOut && user is not null && user.IsActive)
+            _error = "به‌دلیل تلاش‌های ناموفق، ورود موقتاً قفل شد. چند دقیقه بعد دوباره تلاش کنید.";
+        else
+            _error = "نام کاربری یا رمز عبور اشتباه است.";
+    }
+
+    private class LoginInput
+    {
+        public string UserName { get; set; } = "";
+        public string Password { get; set; } = "";
+    }
+}

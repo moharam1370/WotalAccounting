@@ -1,0 +1,279 @@
+@using Wotal.Warehouse.Domain
+@using Wotal.Warehouse.Services
+@inherits OwningComponentBase
+@inject ICurrentContext Current
+@inject WotalToastService Toast
+@inject IDialogService Dialogs
+@inject AuthenticationStateProvider Authentication
+@inject IAuthorizationService Access
+
+<PageTitle>@Title</PageTitle>
+<MudText Typo="Typo.h5" Class="mb-3">@Title</MudText>
+<MudPaper Class="glass-card pa-3 mb-3 wt-stock-movement-toolbar">
+    <WotalActionBar PrimaryLabel="انبار" SecondaryLabel="کالا" ShowAction="false">
+        <PrimaryFilter>
+            <WotalSearchCombo TValue="Guid" Items="WarehouseOptions" Placeholder="همهٔ انبارها" @bind-Value="_warehouse" />
+        </PrimaryFilter>
+        <SecondaryFilter>
+            <WotalSearchCombo TValue="Guid" Items="ItemOptions" Placeholder="همهٔ کالاها" @bind-Value="_item" />
+        </SecondaryFilter>
+    </WotalActionBar>
+</MudPaper>
+@if (Mode == "Card" && (_item == Guid.Empty || _warehouse == Guid.Empty))
+{
+    <MudText>برای مشاهدهٔ گردش، کالا و انبار را انتخاب کنید.</MudText>
+}
+else
+{
+    <GridLookupBar @bind-Search="_gridQuery" Reload="RefreshGrid" Disabled="_openingDialog" ShowCreate="@(Mode is "Receipt" or "Issue")">
+        <MudButton StartIcon="@Icons.Material.Filled.Add" Color="Color.Primary" Variant="Variant.Filled"
+                       Disabled="@(!_canCreate || _openingDialog)" OnClick="OpenEntry">@(Mode == "Issue" ? "حواله خروج جدید" : "حواله ورود جدید")</MudButton>
+    </GridLookupBar>
+    <MudTable T="ViewRow" Items="VisibleMovements" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm">
+        <HeaderContent>
+            <MudTh>انبار</MudTh><MudTh>کالا</MudTh>
+            @if (Mode != "Balance") { <MudTh>تاریخ</MudTh><MudTh>مدرک</MudTh>@if (Mode == "Receipt") { <MudTh>شماره فاکتور خرید</MudTh> }@if (Mode != "Issue") { <MudTh>ورود</MudTh> } @if (Mode != "Receipt") { <MudTh>خروج</MudTh> } @if (Mode == "Issue") { <MudTh>بهای خروج (تومان)</MudTh><MudTh>تحویل‌گیرنده</MudTh> } }
+            @if (Mode != "Receipt") { <MudTh>مانده</MudTh> }
+            <MudTh>واحد</MudTh>
+            @if (Mode is "Receipt" or "Issue") { <MudTh>وضعیت</MudTh><MudTh Class="wt-actions-cell">عملیات</MudTh> }
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="انبار">@context.Warehouse</MudTd><MudTd DataLabel="کالا">@context.Item</MudTd>
+            @if (Mode != "Balance")
+            {
+                <MudTd DataLabel="تاریخ"><bdi dir="ltr">@Persian.DocumentStamp(context.Date, context.CreatedAt)</bdi></MudTd>
+                <MudTd DataLabel="مدرک">@context.Document
+                    @if (!string.IsNullOrEmpty(context.Notes))
+                    {
+                        <details><summary>توضیحات</summary><div style="white-space:pre-wrap;overflow-wrap:anywhere">@context.Notes</div></details>
+                    }
+                </MudTd>
+                @if (Mode == "Receipt") { <MudTd DataLabel="شماره فاکتور خرید">@(context.InvoiceCode is string code ? Persian.Digits(code) : "—")</MudTd> }
+                @if (Mode != "Issue") { <MudTd DataLabel="ورود">@(context.Quantity > 0 ? Format(context.Quantity) : "—")</MudTd> }
+                @if (Mode != "Receipt") { <MudTd DataLabel="خروج">@(context.Quantity < 0 ? Format(-context.Quantity) : "—")</MudTd> }
+                @if (Mode == "Issue") { <MudTd DataLabel="بهای خروج (تومان)">@MoneyAmount.FormatNumber(context.CostToman)</MudTd><MudTd DataLabel="تحویل‌گیرنده">@context.Recipient</MudTd> }
+            }
+            @if (Mode != "Receipt") { <MudTd DataLabel="مانده">@Format(context.Balance)</MudTd> }
+            <MudTd DataLabel="واحد">@context.Unit</MudTd>
+            @if (Mode is "Receipt" or "Issue")
+            {
+                <MudTd DataLabel="وضعیت" Style="overflow-wrap:anywhere">
+                    @if (context.CancelledAtUtc is DateTime cancelled)
+                    {
+                        <MudText Typo="Typo.body2" Color="Color.Error">ابطال‌شده</MudText>
+                        <MudText Typo="Typo.caption"><bdi dir="ltr">@Persian.Timestamp(cancelled)</bdi> · @context.CancellationReason</MudText>
+                    }
+                    else { <MudText Typo="Typo.body2">ثبت‌شده</MudText> }
+                </MudTd>
+                <MudTd DataLabel="عملیات" Class="wt-actions-cell"><div class="wt-row-actions">
+                    <AuthorizeView Policy="warehouse.cancel" Context="cancelAccess">
+                    @if (context.CancelledAtUtc is null)
+                    {
+                        <MudButton Size="Size.Small" Color="Color.Error" Disabled="@(_year is not { IsClosed: false } || _openingDialog)"
+                                   OnClick="() => CancelReceipt(context)" aria-label="@($"ابطال {context.Document}")">ابطال</MudButton>
+                    }
+                    </AuthorizeView>
+                </div></MudTd>
+            }
+        </RowTemplate>
+        <NoRecordsContent>گردشی برای این انتخاب ثبت نشده است.</NoRecordsContent>
+        <PagerContent><MudTablePager RowsPerPageString="تعداد در صفحه" /></PagerContent>
+    </MudTable>
+}
+
+@code {
+    private string _gridQuery = "";
+    private async Task RefreshGrid()
+    {
+        if (_openingDialog) return;
+        _openingDialog = true;
+        try { await LoadMovementData(); }
+        catch (Exception) { Toast.Error("بازخوانی انجام نشد. دوباره تلاش کنید."); }
+        finally { _openingDialog = false; }
+    }
+
+    [Parameter] public Guid? SourceId { get; set; }
+    [Parameter] public string Mode { get; set; } = "Balance";
+    private string Title => Mode switch { "Issue" => "حواله خروج", "Receipt" => "حواله ورود", "Card" => "کاردکس تعدادی کالا", _ => "موجودی تعدادی انبار" };
+    private StockReceiptService Service => ScopedServices.GetRequiredService<StockReceiptService>();
+    private List<StorageWarehouse> _warehouses = [];
+    private List<StockItem> _items = [];
+    private Dictionary<Guid,string> _units = [];
+    private List<StockMovement> _movements = [];
+    private Guid _warehouse, _item;
+    private FiscalYear? _year;
+    private bool _openingDialog;
+    private bool _canCreate => _year is { IsClosed: false } &&
+        _warehouses.Any(x => x.IsActive) && _items.Any(x => x.IsActive);
+    private IEnumerable<WotalSearchOption<Guid>> WarehouseOptions =>
+        Options(_warehouses, "همهٔ انبارها");
+    private IEnumerable<WotalSearchOption<Guid>> ItemOptions =>
+        Options(_items, "همهٔ کالاها");
+    private IEnumerable<WotalSearchOption<Guid>> Options<T>(IEnumerable<T> values, string all) where T : Entity, IWarehouseDefinition
+    {
+        yield return new(Guid.Empty, all);
+        foreach (var value in values) yield return new(value.Id, $"{Persian.Digits(value.Code)} — {value.Name}");
+    }
+    protected override Task OnInitializedAsync() => LoadMovementData();
+
+    private async Task LoadMovementData()
+    {
+        ScopedServices.GetRequiredService<ICurrentContext>().CopyFrom(Current);
+        if (Current.CompanyId is not Guid company) return;
+        var catalog = ScopedServices.GetRequiredService<WarehouseCatalogService>();
+        _warehouses = await catalog.ListAsync<StorageWarehouse>(company);
+        _items = await catalog.ListAsync<StockItem>(company);
+        _units = (await catalog.ListAsync<StockUnit>(company)).ToDictionary(x => x.Id,x => x.Name);
+        if (Mode is "Receipt" or "Issue")
+        {
+            var years = await ScopedServices.GetRequiredService<CrudService<FiscalYear>>()
+                .ListAsync(q => q.Where(y => y.Id == Current.FiscalYearId));
+            _year = years.SingleOrDefault();
+        }
+        _movements = await Service.MovementsAsync(Mode == "Receipt", Mode == "Issue");
+    }
+
+    private async Task OpenEntry()
+    {
+        if (Mode != "Issue") { await OpenReceipt(); return; }
+        if (!_canCreate || _openingDialog) return;
+        _openingDialog = true;
+        try
+        {
+            var request = Guid.CreateVersion7();
+            var warehouse = _warehouse;
+            var item = _item;
+            var today = DateTime.Today;
+            DateTime? date = today >= _year!.StartDate && today <= _year.EndDate ? today : _year.StartDate;
+            decimal? quantity = null;
+            Guid? recipient = null;
+            var persons = (await Service.RecipientsAsync()).Select(x => new WotalSearchOption<Guid?>(x.Id, x.Name)).ToList();
+            string? code = null, notes = null;
+            RenderFragment body = @<div class="wt-stock-dialog__grid">
+                <WotalSearchCombo TValue="Guid" Items="@(WarehouseOptions.Where(x => _warehouses.Any(w => w.Id == x.Value && w.IsActive)))" Label="انبار" @bind-Value="warehouse" />
+                <WotalSearchCombo TValue="Guid" Items="@(ItemOptions.Where(x => _items.Any(i => i.Id == x.Value && i.IsActive)))" Label="کالا" @bind-Value="item" />
+                <JalaliDatePicker @bind-Value="date" Label="تاریخ خروج" ClearValueOnInvalidText="true" />
+                <MudTextField T="decimal?" Class="wt-grouped-number" @bind-Value="quantity" Culture="@System.Globalization.CultureInfo.InvariantCulture" InputMode="@(InputMode.@decimal)" Format="#,##0.###" Label="تعداد خروج" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                <WotalSearchCombo TValue="Guid?" Items="persons" @bind-Value="recipient" Label="تحویل‌گیرنده (اختیاری)" Clearable="true" />
+                <MudTextField T="string" @bind-Value="code" Label="شماره حواله" Placeholder="شماره‌گذاری خودکار" MaxLength="20" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                <div style="grid-column:1 / -1"><MudTextField T="string" @bind-Value="notes" Label="توضیحات حواله (اختیاری)" Lines="2" MaxLength="500" FullWidth="true" Variant="Variant.Outlined" Margin="Margin.Dense" /></div>
+            </div>;
+            async Task<bool> Save()
+            {
+                var error = await Service.IssueAsync(request, warehouse, item, date, quantity, code, recipient, notes);
+                if (error != null) Toast.Error(error);
+                return error == null;
+            }
+            var parameters = new DialogParameters<EditDialog> {
+                { x => x.Body, body }, { x => x.DialogClass, "wt-stock-dialog" },
+                { x => x.SaveText, "ثبت خروج" }, { x => x.OnSave, (Func<Task<bool>>)Save }
+            };
+            var dialog = await Dialogs.ShowAsync<EditDialog>("خروج بابت مصرف داخلی", parameters,
+                new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, BackdropClick = false });
+            if ((await dialog.Result) is { Canceled: false }) { await LoadMovementData(); Toast.Success("خروج ثبت شد."); }
+        }
+        finally { _openingDialog = false; }
+    }
+
+    private async Task OpenReceipt()
+    {
+        if (!_canCreate || _openingDialog) return;
+        _openingDialog = true;
+        try
+        {
+            var parameters = new DialogParameters<StockReceiptDialog>
+            {
+                { x => x.Year, _year! },
+                { x => x.Warehouses, _warehouses.Where(x => x.IsActive).ToList() },
+                { x => x.Items, _items.Where(x => x.IsActive).ToList() },
+                { x => x.InitialWarehouseId, _warehouse },
+                { x => x.InitialItemId, _item },
+                { x => x.Invoices, await ScopedServices.GetRequiredService<PurchaseInvoiceService>().ListAsync() },
+                { x => x.ReceiptService, Service },
+                { x => x.OnSave, (StockReceiptDialog.SaveReceipt)Service.SaveAsync }
+            };
+            var dialog = await Dialogs.ShowAsync<StockReceiptDialog>("حواله ورود جدید", parameters,
+                new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, BackdropClick = false });
+            if ((await dialog.Result) is { Canceled: false })
+            {
+                _movements = await Service.MovementsAsync(Mode == "Receipt", Mode == "Issue");
+                Toast.Success("حواله ورود ثبت شد.");
+            }
+        }
+        finally { _openingDialog = false; }
+    }
+
+    private async Task CancelReceipt(ViewRow row)
+    {
+        if (_openingDialog || _year is not { IsClosed: false } || row.CancelledAtUtc is not null) return;
+        _openingDialog = true;
+        try
+        {
+            var reason = "";
+            RenderFragment body = @<div>
+                <MudText Typo="Typo.body2" Class="mb-2">
+                    با ابطال @row.Document، @Format(Math.Abs(row.Quantity)) @row.Unit از «@row.Item» در «@row.Warehouse» @(Mode == "Issue" ? "به مانده برمی‌گردد." : "از مانده کم می‌شود.")
+                </MudText>
+                <MudTextField T="string" @bind-Value="reason" Label="علت ابطال" Variant="Variant.Outlined"
+                              Margin="Margin.Dense" Lines="2" MaxLength="@StockReceipt.CancellationReasonMaxLength"
+                              Required="true" RequiredError="علت ابطال را وارد کنید." />
+            </div>;
+
+            async Task<bool> SaveCancellation()
+            {
+                var user = (await Authentication.GetAuthenticationStateAsync()).User;
+                if (!(await Access.AuthorizeAsync(user, null, "warehouse.cancel")).Succeeded) return false;
+                var error = Mode == "Issue" ? await Service.CancelIssueAsync(row.Id, reason) : await Service.CancelAsync(row.Id, reason);
+                if (error is null) return true;
+                Toast.Error(error);
+                return false;
+            }
+
+            var parameters = new DialogParameters<EditDialog>
+            {
+                { x => x.Body, body },
+                { x => x.DialogClass, "wt-stock-dialog" },
+                { x => x.SaveText, "تأیید ابطال" },
+                { x => x.OnSave, (Func<Task<bool>>)SaveCancellation }
+            };
+            var dialog = await Dialogs.ShowAsync<EditDialog>(Mode == "Issue" ? "ابطال حواله خروج" : "ابطال حواله ورود", parameters,
+                new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, BackdropClick = false });
+            if ((await dialog.Result) is { Canceled: false })
+            {
+                _movements = await Service.MovementsAsync(Mode == "Receipt", Mode == "Issue");
+                Toast.Success("حواله ابطال شد.");
+            }
+        }
+        finally { _openingDialog = false; }
+    }
+
+    private sealed record ViewRow(string Warehouse,string Item,string Unit,DateTime Date,string Document,decimal Quantity, decimal Balance,
+        Guid Id, DateTime? CancelledAtUtc, string? CancellationReason, string? InvoiceCode = null, DateTime CreatedAt = default, decimal CostToman = 0, string? Recipient = null, string? Notes = null);
+    private static string Format(decimal value) => Persian.Digits(value.ToString("#,##0.###"));
+    private IEnumerable<ViewRow> VisibleMovements => Rows()
+        .Where(x => string.IsNullOrWhiteSpace(_gridQuery) || GridLookupBar.Matches(_gridQuery,
+            $"{x.Warehouse} {x.Item} {x.Unit} {x.Document} {x.Notes} {x.Recipient} {x.CostToman} {x.InvoiceCode} {(x.Date == default ? "" : Persian.Date(x.Date))} {x.Quantity} {x.Balance} {x.CancellationReason} {(x.CancelledAtUtc.HasValue ? "ابطال‌شده" : "ثبت‌شده")}"))
+        .OrderByDescending(x => x.Date).ThenByDescending(x => x.Id);
+    private IEnumerable<ViewRow> Rows()
+    {
+        var groups = _movements.Where(x => (SourceId == null || x.Id == SourceId) && (_warehouse == Guid.Empty || x.WarehouseId == _warehouse) &&
+            (_item == Guid.Empty || x.ItemId == _item)).GroupBy(x => (x.WarehouseId,x.ItemId));
+        foreach (var group in groups)
+        {
+            var warehouse = _warehouses.Find(x => x.Id == group.Key.WarehouseId)?.Name ?? "—";
+            var product = _items.Find(x => x.Id == group.Key.ItemId);
+            var unit = product is null ? "—" : _units.GetValueOrDefault(product.UnitId, "—");
+            var item = product?.Name ?? "—";
+            decimal balance = 0;
+            foreach (var movement in group)
+            {
+                if (movement.CancelledAtUtc is null) balance += movement.Quantity;
+                if (Mode == "Balance" || (Mode == "Issue" && movement.Quantity >= 0) || (Mode == "Receipt" && movement.Opening)) continue;
+                yield return new(warehouse,item,unit,movement.Date,
+                    movement.Opening ? "موجودی اولیه" : $"{(movement.Quantity < 0 ? "حواله خروج" : "حواله ورود")} {Persian.Digits(movement.Code)}",movement.Quantity,balance,
+                    movement.Id,movement.CancelledAtUtc,movement.CancellationReason,movement.InvoiceCode,movement.CreatedAt,movement.CostToman,movement.Recipient,movement.Notes);
+            }
+            if (Mode == "Balance") yield return new(warehouse,item,unit,default,"",0,balance,Guid.Empty,null,null);
+        }
+    }
+}

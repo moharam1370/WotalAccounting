@@ -1,0 +1,28 @@
+.quote { display:grid; gap:.45rem; }
+.quote section { padding:.55rem .75rem; border:1px solid var(--mud-palette-lines-default); border-radius:12px; background:var(--mud-palette-surface); }
+.quote h3 { font-size:.98rem; font-weight:700; margin:0 0 .85rem; }
+.quote-heading,.quote-total,.quote-fee { display:flex; justify-content:space-between; align-items:center; gap:.6rem; }
+.quote-heading h3 { margin:0; }
+.quote-head,.quote-grid,.quote-row,.quote-amounts { display:grid; gap:.4rem; align-items:center; }
+.quote-head { grid-template-columns:2fr 1.4fr 1.2fr; }
+.quote-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.quote-amounts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.quote-row { grid-template-columns:minmax(0,1.4fr) minmax(0,1.8fr) auto auto; border-top:1px solid var(--mud-palette-lines-default); padding-top:.35rem; margin-top:.35rem; }
+.quote-fee,.quote-total { padding:.7rem 1rem; background:var(--mud-palette-background-grey); border-radius:8px; }
+.quote-total { border-inline-start:4px solid var(--mud-palette-primary); }
+.quote strong,.quote ::deep .wt-grouped-number input { font-family:"Samim FD",sans-serif; text-align:center; }
+@media(max-width:650px) {
+ .quote section { padding:.7rem; }
+ .quote-head,.quote-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ 
+ .quote-row { grid-template-columns:1fr auto; }
+ .quote-item,.quote-amounts { grid-column:1/-1; }
+}
+
+.quote-subtotal { display:flex; align-items:center; justify-content:space-between; padding-inline:1rem; }
+
+.quote-summary { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.4rem 1rem; background:var(--mud-palette-background-grey); border-inline-start:3px solid var(--mud-palette-primary); border-radius:6px; padding:.45rem .7rem; }
+.quote-summary strong { margin-inline-start:.35rem; }
+.quote-notes summary { cursor:pointer; font-size:.85rem; }
+.quote ::deep .mud-input-control { min-width:0; }
+@media(max-width:380px){ .quote-head { grid-template-columns:minmax(0,1fr); } }

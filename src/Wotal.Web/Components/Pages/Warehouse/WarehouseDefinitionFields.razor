@@ -1,0 +1,22 @@
+@using Wotal.Warehouse.Domain
+
+<MudGrid Spacing="2">
+    <MudItem xs="12" sm="4">
+        <MudTextField T="string" @bind-Value="Input.Code" Label="کد" InputMode="InputMode.numeric" MaxLength="20"
+                      HelperText="برای کد خودکار، خالی بگذارید."
+                      Variant="Variant.Outlined" Margin="Margin.Dense" />
+    </MudItem>
+    <MudItem xs="12" sm="8">
+        <MudTextField T="string" @bind-Value="Input.Name" Label="نام" Required="true" MaxLength="200"
+                      Variant="Variant.Outlined" Margin="Margin.Dense" />
+    </MudItem>
+    @if (ShowStatus)
+    {
+        <MudItem xs="12"><MudCheckBox T="bool" @bind-Value="Input.IsActive" Label="فعال" /></MudItem>
+    }
+</MudGrid>
+
+@code {
+    [Parameter] public bool ShowStatus { get; set; } = true;
+    [Parameter, EditorRequired] public IWarehouseDefinition Input { get; set; } = default!;
+}

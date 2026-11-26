@@ -1,0 +1,10 @@
+.sale-sheet { padding:1rem; overflow-wrap:anywhere; color:#17283a; background:white; font:14px Vazirmatn,Tahoma,sans-serif }
+.sale-sheet header { display:flex; align-items:center; justify-content:space-between; gap:.5rem }
+.sale-sheet table { width:100%; border-collapse:collapse }
+.sale-sheet td,.sale-sheet th { border:1px solid #aaa; padding:.4em; text-align:right }
+.sale-sheet.compact { font-size:12px; padding:.5rem }
+.sale-sheet.compact td { padding:.15em }
+.sale-sheet.letter header { border-block:3px solid #245b77; padding:.6rem }
+.sale-sheet.letter td { border-inline:0 }
+.sale-sheet footer { margin-top:2rem }
+@media print { .sale-sheet tr { break-inside:avoid } }

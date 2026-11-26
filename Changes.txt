@@ -1,0 +1,25 @@
+Wotal Update 01 - Shared DataGrid + Persons sample
+
+Edit:
+  src/Wotal.Web/Components/Pages/Platform/Persons.razor
+  Migrated the Persons page to WotalDataGrid. Existing CRUD service, dialog and database schema are unchanged.
+
+New:
+  src/Wotal.UI/Shared/WotalDataGrid.razor
+  Generic, searchable, sortable MudTable with paging, selection and reusable toolbar/row actions.
+  src/Wotal.UI/Shared/WotalGridColumn.cs
+  Column definition shared by pages.
+
+INSTALL:
+1. Copy contents of Edit/ and New/ into your Wotal project root, preserving the paths.
+2. Overwrite the one existing Persons.razor file.
+3. Run dotnet restore and dotnet build Wotal.slnx, then test /m/platform/persons.
+
+TEST:
+- Global search: Code, Name, National Code, Mobile, Roles; Persian/Arabic variants and digit forms.
+- Click sortable column headers. Check page sizes 10/20/50.
+- Add, edit, and delete a Person. Verify refresh and validation.
+- Test responsive layout on mobile widths.
+
+No database migrations or schema changes. No security changes.
+Build not verified in this environment (.NET SDK is not installed).

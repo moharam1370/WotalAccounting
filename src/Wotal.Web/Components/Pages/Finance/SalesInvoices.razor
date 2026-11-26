@@ -1,0 +1,28 @@
+@page "/m/finance/sales-invoices"
+@attribute [Authorize(Policy = "finance.sales-invoices")]
+
+<PageTitle>فاکتور فروش | ووتال</PageTitle>
+<MudText Typo="Typo.h5" Class="mb-3">فاکتور فروش</MudText>
+
+<MudTabs @bind-ActivePanelIndex="_tab" KeepPanelsAlive="false" Rounded="true" TabPanelsClass="pa-0" Class="mb-2 wt-mobile-tabs">
+    <MudTabPanel Text="پیش‌فاکتورها" Icon="@Icons.Material.Filled.Description"><GoodsSalesPanel /></MudTabPanel>
+    <MudTabPanel Text="فاکتورهای فروش" Icon="@Icons.Material.Filled.Receipt"><GoodsSalesPanel Issued="true" Source="Source" /></MudTabPanel>
+    <MudTabPanel Text="سوابق فروش خدمات" Icon="@Icons.Material.Filled.History"><ServiceSalesPanel /></MudTabPanel>
+    <MudTabPanel Text="طراحی و تنظیمات فاکتور فروش" Icon="@Icons.Material.Filled.Settings">
+        <MudText Class="pa-4">تنظیمات قالب فاکتور فروش در مرحله بعد اضافه می‌شود.</MudText>
+    </MudTabPanel>
+    <MudTabPanel Text="تعریف خدمات" Icon="@Icons.Material.Filled.Build"><SaleCatalogPanel /></MudTabPanel>
+</MudTabs>
+
+@code {
+    [SupplyParameterFromQuery] public Guid? Source { get; set; }
+    private Guid? _lastSource;
+    private int _tab;
+
+    protected override void OnParametersSet()
+    {
+        if (_lastSource == Source) return;
+        _lastSource = Source;
+        _tab = Source.HasValue ? 1 : 0;
+    }
+}

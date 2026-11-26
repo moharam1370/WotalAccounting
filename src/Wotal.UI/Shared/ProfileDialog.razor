@@ -1,0 +1,67 @@
+@using Microsoft.Extensions.Hosting
+@using Microsoft.Extensions.Configuration
+@inject IHostEnvironment Host
+@inject IConfiguration Config
+@using System.Security.Claims
+@inject AuthenticationStateProvider Auth
+@inject IDialogService Dialogs
+@inject NavigationManager Nav
+
+<MudDialog>
+    <DialogContent>
+        <div class="text-center pa-2">
+            <MudAvatar Size="Size.Large" Color="Color.Secondary" Class="mb-3">@_initial</MudAvatar>
+            <MudText Typo="Typo.h6">@_full</MudText>
+            <MudText Typo="Typo.caption" Style="direction:ltr; display:block;">@_user</MudText>
+            <div class="mt-3">
+                @foreach (var r in _roles) { <MudChip T="string" Size="Size.Small">@r</MudChip> }
+            </div>
+        </div>
+        @if (Host.IsDevelopment() || Config.GetValue<bool>("Testing:EnableOperationalReset"))
+        {
+            <AuthorizeView Roles="Admin">
+                <details class="wt-test-reset">
+                    <summary>پاک‌سازی اطلاعات آزمایشی</summary>
+                    <form method="post" action="test-tools/reset-operations">
+                        <Microsoft.AspNetCore.Components.Forms.AntiforgeryToken />
+                        <p>تمام عملیات همهٔ شرکت‌ها و همهٔ سال‌های مالی، شامل اسناد قطعی و پیش‌نویس، چک‌ها، تخصیص‌ها، فاکتورها، حواله‌ها و موجودی اولیه برای همیشه حذف می‌شوند.</p>
+                        <p>کاربران، دسترسی‌ها، اشخاص، شرکت‌ها، سال‌های مالی، کدینگ و تعریف کالاها، انبارها، خدمات و بانک‌ها حفظ می‌شوند.</p>
+                        <label>برای تأیید بنویسید «حذف عملیات»
+                            <input name="confirmation" required autocomplete="off" />
+                        </label>
+                        <MudButton ButtonType="ButtonType.Submit" Color="Color.Error" Variant="Variant.Filled">حذف قطعی اطلاعات عملیاتی</MudButton>
+                    </form>
+                </details>
+            </AuthorizeView>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton StartIcon="@Icons.Material.Filled.Lock" OnClick="ChangePassword">تغییر رمز عبور</MudButton>
+        <MudButton StartIcon="@Icons.Material.Filled.Logout" Color="Color.Error" OnClick="Logout">خروج</MudButton>
+        <MudSpacer />
+        <MudButton OnClick="() => MudDialog.Cancel()">بستن</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+    private string _user = "", _full = "", _initial = "?";
+    private List<string> _roles = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var u = (await Auth.GetAuthenticationStateAsync()).User;
+        _user = u.Identity?.Name ?? "";
+        _full = u.FindFirst("fullname")?.Value ?? _user;
+        _initial = string.IsNullOrEmpty(_full) ? "?" : _full[..1].ToUpperInvariant();
+        _roles = u.FindAll(ClaimTypes.Role).Select(c => c.Value == "Admin" ? "مدیر سیستم" : c.Value).ToList();
+    }
+
+    private async Task ChangePassword()
+    {
+        MudDialog.Close();
+        await Dialogs.ShowAsync<ChangePasswordDialog>("تغییر رمز عبور", new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+    }
+
+    private void Logout() => Nav.NavigateTo("/logout", forceLoad: true);
+}

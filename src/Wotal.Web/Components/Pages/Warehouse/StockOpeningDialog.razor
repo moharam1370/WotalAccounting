@@ -1,0 +1,145 @@
+@using Wotal.Warehouse.Domain
+@using Wotal.Warehouse.Services
+
+<MudDialog Class="wt-stock-dialog">
+    <DialogContent>
+        <MudForm @ref="_form">
+            @if (Existing is { } existing)
+            {
+                <dl class="wt-stock-dialog__identity">
+                    <div><dt>انبار</dt><dd>@existing.WarehouseName</dd></div>
+                    <div><dt>کالا</dt><dd>@existing.ItemName <span>· @existing.UnitName</span></dd></div>
+                </dl>
+                <div class="wt-stock-dialog__grid">
+                    <div class="wt-stock-dialog__full">
+                        @if (existing.Opening.SheetId.HasValue)
+                        {
+                            <span>تاریخ برگه · <bdi dir="ltr">@Persian.DocumentStamp(existing.Opening.Date, existing.Opening.CreatedAt)</bdi></span>
+                        }
+                        else
+                        {
+                            <JalaliDatePicker @bind-Value="_date" ClearValueOnInvalidText="true" Label="تاریخ موجودی اولیه" />
+                        }
+                    </div>
+                    @Amounts(_lines[0])
+                </div>
+            }
+            else
+            {
+                <div class="wt-stock-dialog__grid">
+                    <WotalSearchCombo TValue="Guid" Items="WarehouseOptions" @bind-Value="_warehouseId"
+                                      Label="انبار" Required="true" Disabled="_saving" />
+                    <JalaliDatePicker @bind-Value="_date" ClearValueOnInvalidText="true" Label="تاریخ موجودی اولیه" />
+                </div>
+                <div class="wt-stock-dialog__line-toolbar">
+                    <MudText Typo="Typo.subtitle2">اقلام موجودی</MudText>
+                    <MudButton Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                               Disabled="_saving" OnClick="() => _lines.Add(new StockOpeningLineInput())">افزودن ردیف</MudButton>
+                </div>
+                <div class="wt-stock-dialog__lines">
+                    @foreach (var line in _lines)
+                    {
+                        <div class="wt-stock-dialog__line @(_lines.Count > 1 ? "wt-stock-dialog__line--removable" : "")" @key="line">
+                            <div class="wt-stock-dialog__item">
+                                <WotalSearchCombo TValue="Guid" Items="ItemOptions" @bind-Value="line.ItemId"
+                                                  Label="کالا" Required="true" Disabled="_saving" />
+                            </div>
+                            @Amounts(line)
+                            @if (_lines.Count > 1)
+                            {
+                                <div class="wt-stock-dialog__remove">
+                                    <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Color="Color.Error"
+                                                   aria-label="حذف ردیف" Disabled="_saving" OnClick="() => _lines.Remove(line)" />
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+            <div class="wt-stock-dialog__total">
+                <span>ارزش @((Existing is null) ? "کل" : "این ردیف") (تومان)</span>
+                <strong>@MoneyAmount.FormatNumber(Total)</strong>
+            </div>
+            @if (Existing is { VoucherNumber: null } old && old.Opening.TotalToman > 0)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" Class="mt-3">
+                    این ردیف سند مرتبط ندارد. اگر قبلاً برای آن سند دستی زده‌اید، پیش از ذخیره سند دستی را بررسی کنید.
+                    ذخیرهٔ این ردیف یک پیش‌نویس خودکار ایجاد می‌کند.
+                </MudAlert>
+            }
+            @if (_error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3">@_error</MudAlert>
+            }
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()" Disabled="_saving">انصراف</MudButton>
+        <MudButton OnClick="Save" Color="Color.Primary" Variant="Variant.Filled" Disabled="_saving">
+            @(Existing is null ? "ثبت موجودی" : "ذخیرهٔ تغییرات")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    public delegate Task<string?> SaveOpening(Guid warehouseId, DateTime? date, IReadOnlyList<StockOpeningLineInput> lines);
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public FiscalYear Year { get; set; } = default!;
+    [Parameter] public Guid InitialWarehouseId { get; set; }
+    [Parameter] public IReadOnlyList<StorageWarehouse> Warehouses { get; set; } = [];
+    [Parameter] public IReadOnlyList<StockItem> Items { get; set; } = [];
+    [Parameter] public StockOpeningView? Existing { get; set; }
+    [Parameter, EditorRequired] public SaveOpening OnSave { get; set; } = default!;
+
+    private MudForm _form = default!;
+    private Guid _warehouseId;
+    private DateTime? _date;
+    private bool _saving;
+    private string? _error;
+    private List<StockOpeningLineInput> _lines = [];
+
+    private IEnumerable<WotalSearchOption<Guid>> WarehouseOptions =>
+        Warehouses.Select(x => new WotalSearchOption<Guid>(x.Id, x.Name));
+    private IEnumerable<WotalSearchOption<Guid>> ItemOptions =>
+        Items.Select(x => new WotalSearchOption<Guid>(x.Id, $"{Persian.Digits(x.Code)} — {x.Name}"));
+
+    private decimal Total => _lines.Sum(line =>
+        line.Quantity is > 0 and <= 999_999_999.999m && line.UnitCostToman is >= 0 and <= 999_999_999_999m
+            ? Math.Round(line.Quantity.Value * line.UnitCostToman.Value, 0, MidpointRounding.AwayFromZero) : 0);
+
+    private RenderFragment Amounts(StockOpeningLineInput line) => @<div class="wt-stock-dialog__amounts">
+        <MudTextField Class="wt-grouped-number" T="decimal?" @bind-Value="line.Quantity" Immediate="true" InputMode="@(InputMode.@decimal)" Culture="@System.Globalization.CultureInfo.InvariantCulture" Format="#,##0.###"
+                         Label="تعداد" Required="true" RequiredError="تعداد را وارد کنید."
+                         Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_saving" />
+        <MudTextField Class="wt-grouped-number" T="decimal?" @bind-Value="line.UnitCostToman" Immediate="true" InputMode="@(InputMode.@decimal)" Culture="@System.Globalization.CultureInfo.InvariantCulture" Format="#,##0"
+                         Label="بهای واحد (تومان)" Required="true" RequiredError="بهای واحد را وارد کنید."
+                         Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_saving" />
+    </div>;
+
+    protected override void OnInitialized()
+    {
+        var row = Existing?.Opening;
+        _warehouseId = row?.WarehouseId ?? InitialWarehouseId;
+        _date = row?.Date ?? Year.StartDate.Date;
+        _lines = [new StockOpeningLineInput
+        {
+            ItemId = row?.ItemId ?? Guid.Empty, Quantity = row?.Quantity, UnitCostToman = row?.UnitCostToman
+        }];
+    }
+
+    private async Task Save()
+    {
+        if (_saving) return;
+
+        _saving = true;
+        _error = null;
+        try
+        {
+            await _form.ValidateAsync();
+            if (!_form.IsValid) return;
+            _error = await OnSave(_warehouseId, _date, _lines);
+            if (_error is null) Dialog.Close(DialogResult.Ok(_warehouseId));
+        }
+        finally { _saving = false; }
+    }
+}

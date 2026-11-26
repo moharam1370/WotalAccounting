@@ -1,0 +1,63 @@
+@using Wotal.Warehouse.Domain
+@using Wotal.Warehouse.Services
+@inject GoodsSaleService Sales
+@inject StockReceiptService Issues
+@inject WarehouseCatalogService Catalog
+@inject ICurrentContext Current
+@inject IDialogService Dialogs
+@inject WotalToastService Toast
+<GridLookupBar @bind-Search="_query" Reload="Load" Disabled="_busy" ShowCreate="false" />
+<MudTable T="Pending" Items="Visible" Dense="true" Breakpoint="Breakpoint.Sm">
+    <HeaderContent><MudTh>فاکتور</MudTh><MudTh>مشتری</MudTh><MudTh>کالا</MudTh><MudTh>مانده</MudTh><MudTh>عملیات</MudTh></HeaderContent>
+    <RowTemplate><MudTd DataLabel="فاکتور">@Persian.Digits(context.Sale.Code)</MudTd><MudTd DataLabel="مشتری">@context.Sale.Customer.Name</MudTd>
+    <MudTd DataLabel="کالا">@context.Line.DisplayName</MudTd><MudTd DataLabel="مانده">@Persian.Digits(context.Remaining.ToString("#,##0.###"))</MudTd>
+    <MudTd DataLabel="عملیات"><MudButton Color="Color.Primary" Disabled="_busy" OnClick="() => Dispatch(context)">ثبت تحویل</MudButton></MudTd></RowTemplate>
+    <NoRecordsContent>قلمی در انتظار تحویل نیست.</NoRecordsContent>
+</MudTable>
+@code {
+    private sealed record Pending(GoodsSale Sale, GoodsSaleLine Line, decimal Remaining);
+    private List<Pending> _rows = [];
+    private string _query = "";
+    private bool _busy;
+    private IEnumerable<Pending> Visible => _rows.Where(x => GridLookupBar.Matches(_query,$"{x.Sale.Code} {x.Sale.Customer.Name} {x.Line.DisplayName}"));
+    protected override Task OnInitializedAsync() => Load();
+    private async Task Load()
+    {
+        var sales = await Sales.ListAsync();
+        var delivered = await Issues.DeliveredAsync();
+        _rows = sales.Where(x => x.VoucherId.HasValue).SelectMany(s => s.Lines.Where(l => l.ItemId.HasValue).Select(l => new Pending(s,l,l.Quantity-delivered.GetValueOrDefault(l.Id))))
+            .Where(x => x.Remaining > 0).OrderByDescending(x => x.Sale.InvoiceDate).ToList();
+    }
+    private async Task Dispatch(Pending row)
+    {
+        if (_busy || Current.CompanyId is not Guid company) return;
+        _busy = true;
+        try
+        {
+            var warehouses = (await Catalog.ListAsync<StorageWarehouse>(company)).Where(x => x.IsActive)
+                .Select(x => new WotalSearchOption<Guid>(x.Id,x.Name)).ToList();
+            Guid warehouse = warehouses.Count == 1 ? warehouses[0].Value : Guid.Empty;
+            decimal? quantity = row.Remaining;
+            DateTime? date = row.Sale.InvoiceDate;
+            string? notes = null, code = null;
+            var request = Guid.CreateVersion7();
+            RenderFragment body = @<div class="wt-stock-dialog__grid">
+                <WotalSearchCombo TValue="Guid" Items="warehouses" @bind-Value="warehouse" Label="انبار" />
+                <JalaliDatePicker @bind-Value="date" Label="تاریخ تحویل" />
+                <MudTextField T="decimal?" Class="wt-grouped-number" @bind-Value="quantity" Format="#,##0.###" Culture="@System.Globalization.CultureInfo.InvariantCulture" Label="تعداد تحویل" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField T="string" @bind-Value="code" Label="شماره حواله" Placeholder="شماره‌گذاری خودکار" Margin="Margin.Dense" Variant="Variant.Outlined" />
+                <MudTextField T="string" @bind-Value="notes" Label="توضیحات" MaxLength="500" Margin="Margin.Dense" Variant="Variant.Outlined" />
+            </div>;
+            async Task<bool> Save()
+            {
+                var error = await Issues.IssueAsync(request,warehouse,row.Line.ItemId!.Value,date,quantity,code,row.Sale.CustomerId,notes,row.Line.Id);
+                if (error != null) Toast.Error(error);
+                return error == null;
+            }
+            var p = new DialogParameters<EditDialog> { { x => x.Body,body }, { x => x.SaveText,"ثبت حواله" }, { x => x.OnSave,(Func<Task<bool>>)Save } };
+            var d = await Dialogs.ShowAsync<EditDialog>($"تحویل {row.Line.DisplayName} · فاکتور {row.Sale.Code}",p);
+            if ((await d.Result) is { Canceled:false }) await Load();
+        }
+        finally { _busy = false; }
+    }
+}

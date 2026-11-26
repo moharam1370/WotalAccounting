@@ -1,0 +1,137 @@
+@using Wotal.Finance.Domain
+@using Wotal.Finance.Services
+@inject FinanceChequeReminderService Reminders
+@inject WotalToastService Toast
+
+@if (SelectedCompanyId == Guid.Empty)
+{
+    <MudAlert Severity="Severity.Info">برای تنظیم یادآوری، ابتدا یک شرکت ثبت کنید.</MudAlert>
+}
+else
+{
+    <MudPaper Class="glass-card pa-3 mb-3">
+        <MudText Typo="Typo.subtitle1" Class="mb-2">تنظیمات یادآوری این شرکت</MudText>
+        <MudGrid Spacing="2">
+            <MudItem xs="12" md="6">
+                <MudTextField T="string" @bind-Value="_daysBefore" Label="روزهای قبل از سررسید (مثلاً ۷،۳،۱)"
+                              Placeholder="7,3,1" Variant="Variant.Outlined" Margin="Margin.Dense"
+                              Class="wt-reminder-days" />
+                <MudText Typo="Typo.caption">اعداد را با ویرگول جدا کن؛ خالی یعنی بدون هشدار قبل از سررسید.</MudText>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <div class="d-flex flex-wrap" style="gap:8px">
+                    <MudSwitch T="bool" @bind-Value="_enabled" Label="یادآوری فعال" Color="Color.Primary" />
+                    <MudSwitch T="bool" @bind-Value="_onDueDate" Label="روز سررسید" Color="Color.Primary" />
+                    <MudSwitch T="bool" @bind-Value="_overdue" Label="چک‌های سررسیدگذشته" Color="Color.Primary" />
+                </div>
+            </MudItem>
+        </MudGrid>
+        <MudStack Row="true" Spacing="2" Class="mt-3">
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="_busy"
+                       StartIcon="@Icons.Material.Filled.Save" OnClick="Save">ذخیره تنظیمات</MudButton>
+            <MudButton Variant="Variant.Outlined" Disabled="_busy"
+                       StartIcon="@Icons.Material.Filled.Refresh" OnClick="Reload">بررسی دوباره</MudButton>
+        </MudStack>
+    </MudPaper>
+
+    <MudPaper Class="glass-card pa-3 mb-3">
+        <MudText Typo="Typo.subtitle1">چک‌های مشمول یادآوری در این لحظه</MudText>
+        <MudText Typo="Typo.caption">بررسی بر اساس تاریخ امروز سرور انجام می‌شود. هشدارها فقط داخل برنامه و هنگام ورود یا بررسی دستی نمایش داده می‌شوند.</MudText>
+        <div class="d-flex flex-wrap my-3" style="gap:8px">
+            <MudChip T="string" Color="Color.Error" Variant="Variant.Filled">سررسیدگذشته: @Persian.Num(_items.Count(x => x.Timing == ChequeReminderTiming.Overdue))</MudChip>
+            <MudChip T="string" Color="Color.Warning" Variant="Variant.Filled">سررسید امروز: @Persian.Num(_items.Count(x => x.Timing == ChequeReminderTiming.DueToday))</MudChip>
+            <MudChip T="string" Color="Color.Info" Variant="Variant.Filled">یادآوری پیش از موعد: @Persian.Num(_items.Count(x => x.Timing == ChequeReminderTiming.BeforeDue))</MudChip>
+        </div>
+        <MudTable T="ChequeReminderRow" Items="_items" Dense="true" Hover="true" Striped="true"
+                  Breakpoint="Breakpoint.Sm" RowsPerPage="10">
+            <HeaderContent>
+                <MudTh>کد چک</MudTh><MudTh>شماره چک</MudTh><MudTh>نوع</MudTh>
+                <MudTh>شخص</MudTh><MudTh>بانک</MudTh><MudTh>مبلغ (تومان)</MudTh>
+                <MudTh>تاریخ سررسید</MudTh><MudTh>زمان یادآوری</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="کد چک">@context.Code</MudTd>
+                <MudTd DataLabel="شماره چک">@context.ChequeNumber</MudTd>
+                <MudTd DataLabel="نوع">@ChequeLabels.Direction(context.Direction)</MudTd>
+                <MudTd DataLabel="شخص">@context.PersonName</MudTd>
+                <MudTd DataLabel="بانک">@context.BankName</MudTd>
+                <MudTd DataLabel="مبلغ (تومان)">@MoneyAmount.FormatNumber(context.AmountToman)</MudTd>
+                <MudTd DataLabel="تاریخ سررسید">@Persian.Date(context.DueDate)</MudTd>
+                <MudTd DataLabel="زمان یادآوری">@TimingTitle(context)</MudTd>
+            </RowTemplate>
+            <NoRecordsContent>چکی برای یادآوری در تاریخ امروز وجود ندارد.</NoRecordsContent>
+            <PagerContent>
+                <MudTablePager RowsPerPageString="تعداد در صفحه" InfoFormat="{first_item}-{last_item} از {all_items}" />
+            </PagerContent>
+        </MudTable>
+    </MudPaper>
+}
+
+@code {
+    [Parameter] public Guid SelectedCompanyId { get; set; }
+
+    private Guid _companyId => SelectedCompanyId;
+    private Guid _lastLoadedCompanyId;
+    private bool _enabled = true;
+    private string _daysBefore = "7,3,1";
+    private bool _onDueDate = true;
+    private bool _overdue = true;
+    private bool _busy;
+    private List<ChequeReminderRow> _items = new();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // همگام‌سازی شرکت با تب «چک‌ها» بدون ساخت DbContext موازی در یک Circuit.
+        if (_lastLoadedCompanyId == SelectedCompanyId) return;
+        _lastLoadedCompanyId = SelectedCompanyId;
+        try { await Load(); }
+        catch (Exception)
+        {
+            Toast.Error("بارگذاری یادآوری چک‌ها انجام نشد. وضعیت Migration دیتابیس را بررسی کنید.");
+        }
+    }
+
+
+    private async Task Load()
+    {
+        if (_companyId == Guid.Empty) { _items = []; return; }
+        var settings = await Reminders.GetSettingsAsync(_companyId);
+        _enabled = settings.IsEnabled;
+        _daysBefore = settings.DaysBefore;
+        _onDueDate = settings.NotifyOnDueDate;
+        _overdue = settings.NotifyOverdue;
+        _items = await Reminders.ListAsync(_companyId, DateTime.Today);
+    }
+
+    private async Task Reload()
+    {
+        if (_busy || _companyId == Guid.Empty) return;
+        _busy = true;
+        try { await Load(); }
+        catch (Exception) { Toast.Error("بررسی یادآوری‌ها انجام نشد؛ ارتباط دیتابیس را بررسی کنید."); }
+        finally { _busy = false; }
+    }
+
+    private async Task Save()
+    {
+        if (_busy || _companyId == Guid.Empty) return;
+        _busy = true;
+        try
+        {
+            var error = await Reminders.SaveSettingsAsync(_companyId,
+                new ChequeReminderSettingsInput(_enabled, _daysBefore, _onDueDate, _overdue));
+            if (error is not null) { Toast.Error(error); return; }
+            await Load();
+            Toast.Success("تنظیمات یادآوری این شرکت ذخیره شد.");
+        }
+        catch (Exception) { Toast.Error("ذخیره تنظیمات یادآوری انجام نشد؛ اتصال دیتابیس را بررسی کنید."); }
+        finally { _busy = false; }
+    }
+
+    private static string TimingTitle(ChequeReminderRow row) => row.Timing switch
+    {
+        ChequeReminderTiming.Overdue => $"{Persian.Num(-row.DaysUntilDue)} روز گذشته",
+        ChequeReminderTiming.DueToday => "امروز",
+        _ => $"{Persian.Num(row.DaysUntilDue)} روز مانده"
+    };
+}

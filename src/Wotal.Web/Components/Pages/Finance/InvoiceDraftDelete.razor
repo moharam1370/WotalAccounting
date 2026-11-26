@@ -1,0 +1,33 @@
+@inherits SalesPanelBase
+@using Wotal.Warehouse.Services
+@inject IDialogService Dialogs
+@inject WotalToastService Toast
+<AuthorizeView Policy="@(Sale ? "finance.sales-invoices" : "finance.purchase-invoices")">
+    <MudButton Size="Size.Small" Color="Color.Error" Disabled="_busy" OnClick="Remove">حذف برگه</MudButton>
+</AuthorizeView>
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [Parameter] public Guid Stamp { get; set; }
+    [Parameter] public string Code { get; set; } = "";
+    [Parameter] public bool Sale { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+    private bool _busy;
+    private async Task Remove()
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            if (await Dialogs.ShowMessageBoxAsync("حذف برگه", $"برگه شماره {Persian.Digits(Code)} و سند پیش‌نویس مرتبط حذف شوند؟",
+                yesText: "حذف", cancelText: "انصراف") != true) return;
+            using var scope = BeginOperation();
+            var error = Sale
+                ? await scope.ServiceProvider.GetRequiredService<GoodsSaleService>().DeleteDraftAsync(Id, Stamp)
+                : await scope.ServiceProvider.GetRequiredService<PurchaseInvoiceService>().DeleteDraftAsync(Id, Stamp);
+            if (error != null) Toast.Error(error); else Toast.Success("برگه حذف شد.");
+            await Changed.InvokeAsync();
+        }
+        catch (Exception) { Toast.Error("وضعیت برگه را با بازخوانی فهرست بررسی کنید."); }
+        finally { _busy = false; }
+    }
+}

@@ -1,0 +1,32 @@
+@using Wotal.Warehouse.Domain
+@inject IJSRuntime JS
+<MudDialog>
+    <DialogContent>
+        <WotalSearchCombo TValue="string" Items="Options" @bind-Value="_layout" Label="قالب چاپ" />
+        <article @ref="_sheet" class="@("sale-sheet " + _layout.Split('-')[1])" dir="rtl">
+            <header><h2>@(!Sale.VoucherId.HasValue ? "پیش‌فاکتور فروش" : Sale.Formal ? "صورت‌حساب فروش" : "فاکتور فروش")</h2><span>شماره @Persian.Digits(Sale.Code)</span></header>
+            <p>مشتری: @Sale.Customer.Name · تاریخ: @Persian.Date(Sale.InvoiceDate ?? Sale.Date)</p>
+            <table><thead><tr><th>کالا / خدمت</th><th>تعداد</th><th>قیمت واحد</th><th>مبلغ (تومان)</th></tr></thead><tbody>
+            @foreach (var l in Sale.Lines) { <tr><td>@l.DisplayName</td><td>@Persian.Digits(l.Quantity.ToString("#,##0.###"))</td><td>@MoneyAmount.FormatNumber(l.UnitCost)</td><td>@MoneyAmount.FormatNumber(l.ValueOf(l.Quantity))</td></tr> }
+            </tbody></table>
+            @if (Sale.CatalogServiceId.HasValue) { <p>خدمت: @Sale.ServiceTitle · @MoneyAmount.FormatWithUnit(Sale.ServiceFee)</p> }
+            @if (Sale.Freight > 0) { <p>کرایه: @MoneyAmount.FormatWithUnit(Sale.Freight)</p> }
+            @if (Sale.Discount > 0) { <p>تخفیف: @MoneyAmount.FormatWithUnit(Sale.Discount)</p> }
+            @if (Sale.Formal || Sale.TaxToman > 0) { <p>مالیات: @MoneyAmount.FormatWithUnit(Sale.TaxToman)</p> }
+            <p><strong>جمع فاکتور: @MoneyAmount.FormatWithUnit(Sale.PayableToman)</strong></p>
+            @if (!string.IsNullOrEmpty(Sale.Notes)) { <p>@Sale.Notes</p> }
+            @if (Sale.Formal) { <footer>امضای فروشنده　　　　　　　　 امضای خریدار</footer> }
+        </article>
+    </DialogContent>
+    <DialogActions><MudButton OnClick="Print" Color="Color.Primary">چاپ</MudButton><MudButton OnClick="() => Dialog.Cancel()">بستن</MudButton></DialogActions>
+</MudDialog>
+@code {
+    [Parameter] public GoodsSale Sale { get; set; } = default!;
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    private ElementReference _sheet;
+    private string _layout = "A4-standard";
+    private static readonly WotalSearchOption<string>[] Options = (from size in new[] { "A4", "A5" }
+        from style in new[] { ("standard","جدولی"), ("compact","فشرده"), ("letter","سربرگ‌دار") }
+        select new WotalSearchOption<string>(size+"-"+style.Item1,size+" · "+style.Item2)).ToArray();
+    private async Task Print() => await JS.InvokeVoidAsync("wotalPrintSale", _sheet, _layout.Split('-')[0]);
+}

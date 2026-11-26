@@ -1,0 +1,208 @@
+@using Wotal.Web.Components.Pages.Warehouse
+@using Wotal.Warehouse.Domain
+@using Wotal.Warehouse.Services
+@inherits OwningComponentBase
+@inject ICurrentContext Current
+@inject IDialogService Dialogs
+@inject WotalToastService Toast
+
+@if (!PendingOnly)
+{
+<PageTitle>فاکتور خرید کالا</PageTitle>
+<MudText Typo="Typo.h5" Class="mb-3">فاکتور خرید کالا</MudText>
+
+}
+<GridLookupBar @bind-Search="_gridQuery" Reload="RefreshGrid" Disabled="_busy" ShowCreate="@(!PendingOnly)">
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_year is null || _year.IsClosed || _busy)" OnClick="Create">فاکتور خرید جدید</MudButton>
+    </GridLookupBar>
+    <MudTable T="PurchaseInvoice" Items="VisibleRows" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm" RowsPerPage="10">
+    <HeaderContent><MudTh>شماره فاکتور</MudTh><MudTh>تاریخ</MudTh><MudTh>تأمین‌کننده</MudTh>@if (!PendingOnly) { <MudTh>مبلغ (تومان)</MudTh><MudTh>کرایه واقعی (تومان)</MudTh><MudTh>سند مالی</MudTh> }<MudTh>تحویل</MudTh><MudTh >عملیات</MudTh></HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="شماره فاکتور">@Persian.Digits(context.Code)</MudTd>
+        <MudTd DataLabel="تاریخ"><bdi dir="ltr">@Persian.DocumentStamp(context.Date, context.CreatedAt)</bdi></MudTd>
+        <MudTd DataLabel="تأمین‌کننده">@context.Supplier.Name</MudTd>
+        @if (!PendingOnly)
+        {
+        <MudTd DataLabel="مبلغ (تومان)">@MoneyAmount.FormatNumber(context.PayableToman)</MudTd>
+        <MudTd DataLabel="کرایه واقعی (تومان)">@MoneyAmount.FormatNumber((_receipts?[context.Id] ?? Enumerable.Empty<ReceiptSummary>()).Where(x => !x.Cancelled).Sum(x => x.FreightToman))</MudTd>
+        <MudTd DataLabel="سند مالی">@Persian.Digits(context.Voucher.Number)</MudTd>
+        }
+        <MudTd DataLabel="تحویل">
+            @Delivery(context)
+        </MudTd>
+        <MudTd DataLabel="عملیات"><div class="purchase-actions"><MudButton Size="Size.Small" OnClick="() => Toggle(context.Id)">جزئیات</MudButton>
+@if (!PendingOnly) { <InvoiceDraftDelete Id="context.Id" Stamp="context.RowStamp" Code="@context.Code" Sale="false" Changed="RefreshGrid" /> <AuthorizeView Policy="finance.cheques" Context="chequeAccess"><InvoiceChequeButton Id="context.Id" Sale="false" /></AuthorizeView> }
+            <AuthorizeView Policy="warehouse.receipts" Context="receiptAccess">
+                @if (context.Lines.Any(x => x.Quantity > x.Received))
+                {
+                    <div class="wt-row-actions"><MudButton Size="Size.Small" Color="Color.Primary"
+                        Disabled="@(_busy || _year is not { IsClosed: false })" OnClick="() => Receive(context.Id)">ثبت تحویل</MudButton></div>
+                }
+            </AuthorizeView>
+        </div></MudTd>
+    </RowTemplate>
+    <ChildRowContent>@if (_expanded == context.Id) { <MudTr><MudTd colspan="@(PendingOnly ? 5 : 8)"><div class="purchase-detail">            <section><strong>اقلام فاکتور</strong>
+                @if (!PendingOnly)
+                {
+                    @if (!string.IsNullOrWhiteSpace(context.Notes))
+                    {
+                        <div style="white-space:pre-wrap;overflow-wrap:anywhere">توضیحات: @context.Notes</div>
+                    }
+                    <div>جمع کالا: @MoneyAmount.FormatWithUnit(context.PayableToman - context.TaxToman) · مالیات: @MoneyAmount.FormatWithUnit(context.TaxToman)</div>
+                }
+                @if (context.EstimatedFreight > 0) { <div>کرایه پیشنهادی فاکتور: @MoneyAmount.FormatWithUnit(context.EstimatedFreight) @context.DriverName</div> }
+                @foreach (var line in context.Lines)
+                {
+                    <div>@line.Item.Name · سفارش @line.Quantity.ToString("0.###") · مانده @((line.Quantity-line.Received).ToString("0.###"))</div>
+                }
+            </section>            @if (_receipts != null && _receipts.Contains(context.Id))
+            {
+                <details><summary>حواله‌های ثبت‌شده (@_receipts[context.Id].Count())</summary>
+                    @foreach (var receipt in _receipts[context.Id])
+                    {
+                        <p>حواله @Persian.Digits(receipt.Code) · <bdi dir="ltr">@Persian.DocumentStamp(receipt.Date, receipt.CreatedAt)</bdi> · @receipt.Warehouse · @receipt.Item · @receipt.Quantity.ToString("0.###") @if (receipt.FreightToman > 0) { <span> · سهم کرایه @MoneyAmount.FormatWithUnit(receipt.FreightToman)</span> } @(receipt.Cancelled ? "· ابطال‌شده" : "")</p>
+                        @if (receipt.FreightToman > 0 && !receipt.Cancelled)
+                        {
+                            <div>@receipt.DriverName · @(receipt.PaidAt.HasValue ? "پرداخت تأیید شده" : "در انتظار تأیید پرداخت")
+                                @if (receipt.PaidAt is DateTime at) { <span> · @receipt.ConfirmedBy · <bdi dir="ltr">@Persian.Timestamp(at)</bdi></span> }
+                                else if (!PendingOnly && _year is { IsClosed: false })
+                                {
+                                    <MudButton Size="Size.Small" Disabled="_busy" OnClick="() => ConfirmPaid(receipt.Id)">تأیید پرداخت کرایه</MudButton>
+                                }
+                            </div>
+                        }
+                    }
+                </details>
+            }
+</div></MudTd></MudTr> }</ChildRowContent>
+    <NoRecordsContent>@(PendingOnly ? "فاکتور در انتظار تحویل وجود ندارد." : "فاکتور خریدی در این سال مالی ثبت نشده است.")</NoRecordsContent>
+    <PagerContent><MudTablePager RowsPerPageString="تعداد در صفحه" /></PagerContent>
+</MudTable>
+
+@code {
+    private Guid? _expanded;
+    private void Toggle(Guid id) => _expanded = _expanded == id ? null : id;
+    private string _gridQuery = "";
+    private async Task RefreshGrid()
+    {
+        if (_busy) return;
+        _busy = true;
+        try { await Reload(); }
+        catch (Exception) { Toast.Error("بازخوانی انجام نشد. دوباره تلاش کنید."); }
+        finally { _busy = false; }
+    }
+
+    private PurchaseInvoiceService Service => ScopedServices.GetRequiredService<PurchaseInvoiceService>();
+    private List<PurchaseInvoice> _rows = [];
+    private FiscalYear? _year;
+    private bool _busy;
+    private static string Delivery(PurchaseInvoice invoice) => invoice.Lines.All(x => x.Received == x.Quantity)
+        ? "تحویل کامل" : invoice.Lines.Any(x => x.Received > 0) ? "تحویل جزئی" : "در انتظار تحویل";
+
+    protected override async Task OnInitializedAsync()
+    {
+        ScopedServices.GetRequiredService<ICurrentContext>().CopyFrom(Current);
+        var years = await ScopedServices.GetRequiredService<CrudService<FiscalYear>>()
+            .ListAsync(q => q.Where(x => x.Id == Current.FiscalYearId && x.CompanyId == Current.CompanyId));
+        _year = years.SingleOrDefault();
+        await Reload();
+    }
+
+    [Parameter] public Guid? SourceId { get; set; }
+    private IEnumerable<PurchaseInvoice> VisibleRows => _rows.Where(x => SourceId == null || x.Id == SourceId)
+        .Where(x => string.IsNullOrWhiteSpace(_gridQuery) || GridLookupBar.Matches(_gridQuery,
+            $"{x.Code} {Persian.Date(x.Date)} {x.Supplier.Name} {Delivery(x)} " +
+            (PendingOnly ? "" : $"{x.Voucher.Number} {x.PayableToman} {x.TaxToman} {x.Notes} ") +
+            string.Join(" ", x.Lines.Select(l => $"{l.Item.Code} {l.Item.Name} {l.Quantity} {l.Quantity-l.Received}")) +
+            " " + string.Join(" ", _receipts?[x.Id].Select(h => $"{h.Code} {h.Warehouse} {Persian.Date(h.Date)} {h.Quantity}") ?? Enumerable.Empty<string>())))
+        .OrderByDescending(x => x.Date).ThenByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id);
+    [Parameter] public bool PendingOnly { get; set; }
+    private ILookup<Guid, ReceiptSummary>? _receipts;
+    [Inject] private AuthenticationStateProvider Authentication { get; set; } = default!;
+    [Inject] private IAuthorizationService Access { get; set; } = default!;
+
+    private async Task Reload()
+    {
+        var invoices = await Service.ListAsync();
+        _rows = PendingOnly ? invoices.Where(x => x.Lines.Any(l => l.Quantity > l.Received)).ToList() : invoices;
+        _receipts = await Service.ReceiptsAsync();
+    }
+
+    private async Task Receive(Guid invoiceId)
+    {
+        if (_busy || _year is not { IsClosed: false } || Current.CompanyId is not Guid company) return;
+        _busy = true;
+        try
+        {
+            var user = (await Authentication.GetAuthenticationStateAsync()).User;
+            if (!(await Access.AuthorizeAsync(user, null, "warehouse.receipts")).Succeeded) return;
+            await Reload();
+            var invoice = _rows.FirstOrDefault(x => x.Id == invoiceId);
+            if (invoice == null || invoice.Lines.All(x => x.Quantity == x.Received))
+            {
+                Toast.Error("ماندهٔ قابل تحویل برای این فاکتور وجود ندارد.");
+                return;
+            }
+            var catalog = ScopedServices.GetRequiredService<WarehouseCatalogService>();
+            var warehouses = (await catalog.ListAsync<StorageWarehouse>(company)).Where(x => x.IsActive).ToList();
+            if (warehouses.Count == 0) { Toast.Error("برای ثبت تحویل یک انبار فعال تعریف کنید."); return; }
+            var receiptService = ScopedServices.GetRequiredService<StockReceiptService>();
+            var parameters = new DialogParameters<StockReceiptDialog> {
+                { x => x.Year, _year }, { x => x.Warehouses, warehouses },
+                { x => x.Items, invoice.Lines.Where(l => l.Item.IsActive).Select(l => l.Item).ToList() },
+                { x => x.Invoices, new List<PurchaseInvoice> { invoice } }, { x => x.FixedInvoice, invoice },
+                { x => x.ReceiptService, receiptService },
+                { x => x.OnSave, (StockReceiptDialog.SaveReceipt)receiptService.SaveAsync }
+            };
+            var dialog = await Dialogs.ShowAsync<StockReceiptDialog>("ثبت تحویل خرید", parameters,
+                new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, BackdropClick = false });
+            if ((await dialog.Result) is { Canceled: false }) Toast.Success("حواله ورود ثبت شد.");
+            await Reload();
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task ConfirmPaid(Guid id)
+    {
+        if (_busy || PendingOnly) return;
+        _busy = true;
+        try
+        {
+            var user = (await Authentication.GetAuthenticationStateAsync()).User;
+            if (!(await Access.AuthorizeAsync(user, null, "finance.purchase-invoices")).Succeeded) return;
+            var error = await Service.ConfirmFreightPaidAsync(id);
+            if (error != null) Toast.Error(error);
+            await Reload();
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task Create()
+    {
+        if (_busy || _year is null || Current.CompanyId is not Guid company) return;
+        _busy = true;
+        try
+        {
+            var suppliers = await Service.SuppliersAsync();
+            var catalog = ScopedServices.GetRequiredService<WarehouseCatalogService>();
+            var items = (await catalog.ListAsync<StockItem>(company)).Where(x => x.IsActive).ToList();
+            if (suppliers.Count == 0 || items.Count == 0)
+            {
+                Toast.Error("ابتدا شخصی با نقش تأمین‌کننده و یک کالای فعال در همین شرکت تعریف کنید.");
+                return;
+            }
+            var parameters = new DialogParameters<PurchaseInvoiceDialog> {
+                { x => x.Year, _year }, { x => x.Items, items }, { x => x.Suppliers, suppliers },
+                { x => x.Service, Service }
+            };
+            var dialog = await Dialogs.ShowAsync<PurchaseInvoiceDialog>("فاکتور خرید جدید", parameters,
+                new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, BackdropClick = false });
+            if ((await dialog.Result) is { Canceled: false })
+            {
+                await Reload();
+                Toast.Success("فاکتور خرید و پیش‌نویس سند ثبت شدند.");
+            }
+        }
+        finally { _busy = false; }
+    }
+}

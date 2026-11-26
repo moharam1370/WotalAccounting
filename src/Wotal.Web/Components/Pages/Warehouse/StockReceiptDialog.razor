@@ -1,0 +1,174 @@
+@using Wotal.Warehouse.Services
+@using Wotal.Warehouse.Domain
+
+<MudDialog Class="wt-stock-dialog">
+    <DialogContent>
+        <div aria-busy="@_saving">
+            <MudForm @ref="_form">
+                @if (FixedInvoice is { } invoice)
+                {
+                    <MudText Class="mb-3">فاکتور @Persian.Digits(invoice.Code) · @invoice.Supplier.Name</MudText>
+                }
+                else
+                {
+                <WotalSearchCombo TValue="Guid" Items="InvoiceOptions" Value="_invoice" ValueChanged="SelectInvoice" Label="مبنای حواله" Disabled="_saving" />
+                }
+                <div class="wt-stock-dialog__grid wt-stock-dialog__grid--receipt">
+                    <WotalSearchCombo TValue="Guid" Items="WarehouseOptions" Label="انبار" @bind-Value="_warehouse" Required="true" Disabled="_saving" />
+                    <JalaliDatePicker @bind-Value="_date" Label="تاریخ حواله" ClearValueOnInvalidText="true" />
+                    @if (_invoice == Guid.Empty)
+                    {
+                    <div class="wt-stock-dialog__full">
+                        <WotalSearchCombo TValue="Guid" Items="ItemOptions" Label="کالا" Value="_item" ValueChanged="SelectItem" Required="true" Disabled="_saving" />
+                    </div>
+                    <MudTextField Class="wt-grouped-number" T="decimal?" @bind-Value="_quantity" Label="تعداد" InputMode="@(InputMode.@decimal)" Culture="@System.Globalization.CultureInfo.InvariantCulture" Format="#,##0.###"
+                                     Required="true" RequiredError="تعداد را وارد کنید." Disabled="_saving"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudTextField T="string" @bind-Value="_code" Label="شماره حواله" Placeholder="شماره‌گذاری خودکار"
+                                  MaxLength="20" Disabled="_saving" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    }
+                </div>
+                @if (_invoice != Guid.Empty)
+                {
+                    <MudTable T="DeliveryRow" Items="_rows" Dense="true" Breakpoint="Breakpoint.Sm" Class="mt-3">
+                        <HeaderContent><MudTh>کالا</MudTh><MudTh>تعداد فاکتور</MudTh><MudTh>تحویل قبلی</MudTh><MudTh>مانده</MudTh><MudTh>تحویل این نوبت</MudTh></HeaderContent>
+                        <RowTemplate>
+                            <MudTd DataLabel="کالا">@context.Line.Item.Name · کد @Persian.Digits(context.Line.Item.Code)</MudTd>
+                            <MudTd DataLabel="تعداد فاکتور">@Qty(context.Line.Quantity)</MudTd>
+                            <MudTd DataLabel="تحویل قبلی">@Qty(context.Line.Received)</MudTd>
+                            <MudTd DataLabel="مانده">@Qty(context.Remaining)</MudTd>
+                            <MudTd DataLabel="تحویل این نوبت">
+                                @if (context.Remaining > 0)
+                                {
+                                    <MudTextField Class="wt-grouped-number" T="decimal?" @bind-Value="context.Quantity" Label="مقدار رسیده"
+                                        InputMode="@(InputMode.@decimal)" Culture="@System.Globalization.CultureInfo.InvariantCulture" Format="#,##0.###" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_saving" />
+                                }
+                                else { <span>کامل</span> }
+                            </MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                    <div class="wt-freight-fields">
+                    <MudTextField Class="wt-grouped-number" T="decimal?" @bind-Value="_freight" Label="کرایه این نوبت تحویل (تومان)" Format="#,##0" Culture="@System.Globalization.CultureInfo.InvariantCulture" InputMode="InputMode.numeric" Margin="Margin.Dense" Variant="Variant.Outlined" Disabled="_saving" />
+                    <MudTextField T="string" @bind-Value="_driver" Label="نام راننده (اختیاری)" MaxLength="120" Margin="Margin.Dense" Variant="Variant.Outlined" Disabled="_saving" />
+                </div>
+                    @if (_rows.Count(x => x.Remaining > 0) == 1)
+                    {
+                        <MudTextField T="string" @bind-Value="_code" Label="شماره حواله" Placeholder="شماره‌گذاری خودکار"
+                            MaxLength="20" Disabled="_saving" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    }
+                }
+                <MudTextField T="string" @bind-Value="_notes" Label="توضیحات حواله (اختیاری)" Lines="2" MaxLength="500" FullWidth="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                @if (_error is not null)
+                {
+                    <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3">@_error</MudAlert>
+                }
+            </MudForm>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()" Disabled="_saving">انصراف</MudButton>
+        <MudButton OnClick="Save" Color="Color.Primary" Variant="Variant.Filled" Disabled="_saving">ثبت حواله</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    public delegate Task<string?> SaveReceipt(Guid requestId, Guid warehouse, Guid item, DateTime? date, decimal? quantity, string? code, Guid? purchaseLine, string? notes);
+
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public FiscalYear Year { get; set; } = default!;
+    [Parameter] public IReadOnlyList<StorageWarehouse> Warehouses { get; set; } = [];
+    [Parameter] public IReadOnlyList<StockItem> Items { get; set; } = [];
+    [Parameter] public Guid InitialWarehouseId { get; set; }
+    [Parameter] public Guid InitialItemId { get; set; }
+    [Parameter, EditorRequired] public SaveReceipt OnSave { get; set; } = default!;
+
+    [Parameter] public List<PurchaseInvoice> Invoices { get; set; } = [];
+    [Parameter] public PurchaseInvoice? FixedInvoice { get; set; }
+    [Parameter, EditorRequired] public StockReceiptService ReceiptService { get; set; } = default!;
+    private sealed class DeliveryRow(PurchaseInvoiceLine line)
+    {
+        public PurchaseInvoiceLine Line { get; } = line;
+        public Guid RequestId { get; } = Guid.CreateVersion7();
+        public decimal Remaining => Line.Quantity - Line.Received;
+        public decimal? Quantity { get; set; }
+    }
+    private List<DeliveryRow> _rows = [];
+    private static string Qty(decimal value) => Persian.Digits(value.ToString("#,##0.###"));
+    private decimal? _freight;
+    private string? _driver;
+    private Guid _invoice;
+    private IEnumerable<WotalSearchOption<Guid>> InvoiceOptions =>
+        new[] { new WotalSearchOption<Guid>(Guid.Empty, "حواله مستقل") }.Concat(Invoices
+            .Where(x => x.Lines.Any(l => l.Received < l.Quantity))
+            .Select(x => new WotalSearchOption<Guid>(x.Id, $"فاکتور {x.Code} · {x.Supplier.Name}")));
+    private IEnumerable<PurchaseInvoiceLine> AvailableLines =>
+        Invoices.FirstOrDefault(x => x.Id == _invoice)?.Lines.Where(x => x.Quantity > x.Received) ?? [];
+    private PurchaseInvoiceLine? SelectedLine => AvailableLines.FirstOrDefault(x => x.ItemId == _item);
+    private void SelectInvoice(Guid id)
+    {
+        var invoice = Invoices.FirstOrDefault(x => x.Id == id);
+        _freight = invoice?.Lines.All(x => x.Received == 0) == true ? invoice.EstimatedFreight : null;
+        _driver = invoice?.DriverName;
+        _invoice = id;
+        _code = null;
+        _rows = Invoices.FirstOrDefault(x => x.Id == id)?.Lines.Select(x => new DeliveryRow(x)).ToList() ?? [];
+        SelectItem(Guid.Empty);
+    }
+    private void SelectItem(Guid id)
+    {
+        _item = id;
+        _quantity = SelectedLine is { } line ? line.Quantity - line.Received : null;
+    }
+    private readonly Guid _request = Guid.CreateVersion7();
+    private MudForm _form = default!;
+    private Guid _warehouse, _item;
+    private DateTime? _date;
+    private decimal? _quantity;
+    private string? _code, _error, _notes;
+    private bool _saving;
+    private IEnumerable<WotalSearchOption<Guid>> WarehouseOptions =>
+        Warehouses.Select(x => new WotalSearchOption<Guid>(x.Id, x.Name));
+    private IEnumerable<WotalSearchOption<Guid>> ItemOptions =>
+        Items.Where(x => _invoice == Guid.Empty || AvailableLines.Any(l => l.ItemId == x.Id)).Select(x => new WotalSearchOption<Guid>(x.Id, $"{Persian.Digits(x.Code)} — {x.Name}"));
+
+    protected override void OnInitialized()
+    {
+        _warehouse = Warehouses.Any(x => x.Id == InitialWarehouseId) ? InitialWarehouseId :
+            Warehouses.Count == 1 ? Warehouses[0].Id : Guid.Empty;
+        _item = Items.Any(x => x.Id == InitialItemId) ? InitialItemId : Guid.Empty;
+        var today = DateTime.Today;
+        _date = today >= Year.StartDate.Date && today <= Year.EndDate.Date ? today : Year.StartDate.Date;
+        if (FixedInvoice is { } invoice)
+        {
+            SelectInvoice(invoice.Id);
+            if (_date < invoice.Date) _date = invoice.Date;
+        }
+    }
+
+    private async Task Save()
+    {
+        if (_saving) return;
+        _saving = true;
+        _error = null;
+        try
+        {
+            await _form.ValidateAsync();
+            if (!_form.IsValid) return;
+            if (_invoice == Guid.Empty)
+                _error = await OnSave(_request, _warehouse, _item, _date, _quantity, _code, null, _notes);
+            else
+            {
+                if (_rows.Any(x => x.Quantity < 0 || x.Quantity > x.Remaining))
+                {
+                    _error = "مقدار تحویل هر قلم باید بین صفر و ماندهٔ آن باشد.";
+                    return;
+                }
+                var rows = _rows.Where(x => x.Quantity > 0).Select(x =>
+                    new InvoiceDeliveryQuantity(x.Line.Id, x.RequestId, x.Quantity!.Value, _code)).ToList();
+                _error = await ReceiptService.ReceiveInvoiceAsync(_invoice, _warehouse, _date, rows, _freight ?? 0, _driver, _notes);
+            }
+            if (_error is null) Dialog.Close(DialogResult.Ok(true));
+        }
+        finally { _saving = false; }
+    }
+}

@@ -1,0 +1,55 @@
+@using Wotal.Finance.Domain
+@inject IDialogService Dialogs
+
+<div @onclick="OpenAsync">
+<MudTextField T="string" Value="@DisplayValue" Label="@Label"
+              Placeholder="انتخاب حساب" ReadOnly="true" Variant="Variant.Outlined"
+              Margin="Margin.Dense" FullWidth="true" Required="@Required" RequiredError="@RequiredError"
+              Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search"
+              AdornmentAriaLabel="@Label" OnAdornmentClick="OpenAsync"
+              OnKeyDown="OpenFromKeyboardAsync" />
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IEnumerable<AccountingAccount> Items { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyCollection<AccountingAccount> Chart { get; set; } = [];
+    [Parameter] public Guid? Value { get; set; }
+    [Parameter] public EventCallback<Guid?> ValueChanged { get; set; }
+    [Parameter] public string Label { get; set; } = "انتخاب حساب";
+    [Parameter] public bool Clearable { get; set; }
+    [Parameter] public bool Required { get; set; }
+    [Parameter] public string RequiredError { get; set; } = "انتخاب حساب الزامی است.";
+
+    private bool _open;
+    private string? DisplayValue => Value is not Guid id ? null :
+        Chart.FirstOrDefault(account => account.Id == id) is { } account
+            ? $"{Persian.Digits(account.Code)} — {account.Name}"
+            : "حساب در دسترس نیست";
+
+    private Task OpenFromKeyboardAsync(KeyboardEventArgs args) =>
+        args.Key is "Enter" or " " or "ArrowDown" ? OpenAsync() : Task.CompletedTask;
+
+    private async Task OpenAsync()
+    {
+        if (_open) return;
+        _open = true;
+        try
+        {
+            var parameters = new DialogParameters<AccountingAccountPickerDialog>
+            {
+                { x => x.Items, Items.ToArray() },
+                { x => x.Chart, Chart },
+                { x => x.Selected, Value },
+                { x => x.Clearable, Clearable }
+            };
+            var dialog = await Dialogs.ShowAsync<AccountingAccountPickerDialog>(Label, parameters,
+                new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseOnEscapeKey = true });
+            if (await dialog.Result is { Canceled: false } result)
+                await ValueChanged.InvokeAsync(result.Data is Guid id ? id : null);
+        }
+        finally
+        {
+            _open = false;
+        }
+    }
+}

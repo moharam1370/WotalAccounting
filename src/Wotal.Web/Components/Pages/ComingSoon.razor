@@ -1,0 +1,11 @@
+@page "/m/{*Path}"
+
+<PageTitle>در دست ساخت</PageTitle>
+<MudPaper Class="glass-card pa-6">
+    <MudText Typo="Typo.h6">این بخش هنوز ساخته نشده است</MudText>
+    <MudText Typo="Typo.caption" Style="direction:ltr; display:block;">/m/@Path</MudText>
+</MudPaper>
+
+@code {
+    [Parameter] public string? Path { get; set; }
+}

@@ -1,0 +1,33 @@
+@using Wotal.Finance.Services
+@inject AuthenticationStateProvider Auth
+@inject ICurrentContext Current
+@inject IServiceScopeFactory ScopeFactory
+@inject WotalToastService Toast
+@inject ILogger<ChequeReminderStartup> Logger
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || Current.CompanyId is null) return;
+        try
+        {
+            var user = (await Auth.GetAuthenticationStateAsync()).User;
+            if (user.Identity?.IsAuthenticated != true || !user.IsInRole("Admin")) return;
+            // DbContext مجزا برای جلوگیری از اجرای همزمان Query با صفحه اصلی در یک Blazor Circuit.
+            using var scope = ScopeFactory.CreateScope();
+            scope.ServiceProvider.GetRequiredService<ICurrentContext>().CopyFrom(Current);
+            var service = scope.ServiceProvider.GetRequiredService<FinanceChequeReminderService>();
+            var result = await service.StartupSummaryAsync(DateTime.Today);
+            if (result.Total == 0) return;
+            Toast.Warning("یادآوری سررسید چک‌ها",
+                $"{Persian.Num(result.Overdue)} سررسیدگذشته، {Persian.Num(result.DueToday)} سررسید امروز و " +
+                $"{Persian.Num(result.BeforeDue)} نزدیک سررسید. جزئیات: مالی و حسابداری ← خزانه‌داری ← چک‌ها ← تب یادآوری‌ها",
+                12000);
+        }
+        catch (Exception ex)
+        {
+            // عدم دسترسی به تنظیمات/مهاجرت نباید Circuit یا سایر دیالوگ‌های Wotal را از کار بیندازد.
+            Logger.LogWarning(ex, "Cheque reminder startup check skipped (verify migration/settings).");
+        }
+    }
+}

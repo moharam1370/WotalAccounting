@@ -1,0 +1,45 @@
+<MudDialog Class="@DialogClass">
+    <DialogContent><MudForm @ref="_form">@Body</MudForm></DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_saving">انصراف</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Save" Disabled="_saving">@SaveText</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public RenderFragment? Body { get; set; }
+    // کلاس و متن دکمه اختیاری؛ سایر دیالوگ‌ها بدون تغییر می‌مانند.
+    [Parameter] public string? DialogClass { get; set; }
+    [Parameter] public string SaveText { get; set; } = "ذخیره";
+
+    // اگر ارسال‌کنندهٔ فرم ذخیرهٔ سمت سرور داشته باشد، فقط پس از موفقیت آن می‌بندیم.
+    // فرم‌های قبلی بدون OnSave همان رفتار سابق را دارند.
+    [Parameter] public Func<Task<bool>>? OnSave { get; set; }
+
+    private MudForm _form = default!;
+    private bool _saving;
+
+    private async Task Save()
+    {
+        if (_saving) return;
+
+        await _form.Validate();
+        if (!_form.IsValid) return;
+
+        _saving = true;
+        try
+        {
+            if (OnSave is not null && !await OnSave())
+                return; // اعتبارسنجی سمت سرور رد شد: Dialog باز می‌ماند.
+
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

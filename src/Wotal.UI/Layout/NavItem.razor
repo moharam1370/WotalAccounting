@@ -1,0 +1,18 @@
+@if (Allowed(Item))
+{
+    @if (Item.Children is { Count: > 0 })
+    {
+        <MudNavGroup Title="@Item.Title" Expanded="false">
+            @foreach (var c in Item.Children) { <NavItem Item="c" Allowed="Allowed" /> }
+        </MudNavGroup>
+    }
+    else
+    {
+        <MudNavLink Href="@(Item.Href?.TrimStart('/'))">@Item.Title</MudNavLink>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public MenuNode Item { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<MenuNode, bool> Allowed { get; set; } = _ => true;
+}

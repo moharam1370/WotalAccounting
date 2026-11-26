@@ -1,0 +1,15 @@
+@page "/m/finance/purchase-invoices"
+@attribute [Authorize(Policy = "finance.purchase-invoices")]
+<PageTitle>فاکتورهای خرید | ووتال</PageTitle>
+
+
+@if (Source.HasValue)
+{
+    <a class="wt-origin-link" href="m/finance/purchase-invoices">نمایش همه</a>
+}
+
+<PurchaseDeliveryList SourceId="Source" />
+
+@code {
+    [SupplyParameterFromQuery] public Guid? Source { get; set; }
+}

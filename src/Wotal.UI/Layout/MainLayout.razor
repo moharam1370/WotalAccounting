@@ -1,0 +1,58 @@
+@layout RootLayout
+@inherits LayoutComponentBase
+@inject ThemeService Theme
+@inject NavigationManager Nav
+@inject ICurrentContext Ctx
+@inject AuthenticationStateProvider Auth
+
+<MudLayout>
+    <MudAppBar Elevation="1">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" OnClick="() => _open = !_open" />
+        <MudText Typo="Typo.h6" Class="mx-2">Wotal</MudText>
+        <MudSpacer />
+        <Microsoft.AspNetCore.Components.Sections.SectionOutlet SectionName="invoice-attention" />
+        @if (Workspace is not null)
+        {
+            <MudText Typo="Typo.body2" Class="d-none d-md-block" aria-label="شرکت و سال مالی فعال">
+                @Workspace.Company · @Workspace.FiscalYear @(Workspace.IsClosed ? "(بسته)" : "")
+            </MudText>
+        }
+        <MudIconButton Href="/workspace" Target="_blank" Icon="@Icons.Material.Filled.OpenInNew"
+                       Color="Color.Inherit" title="انتخاب شرکت و سال در تب جدید"
+                       aria-label="انتخاب شرکت و سال مالی در تب جدید" />
+        <MudMenu Icon="@Icons.Material.Filled.Palette" Color="Color.Inherit" AnchorOrigin="Origin.BottomCenter" TransformOrigin="Origin.TopCenter">
+            <MudMenuItem OnClick="() => Theme.Set(AppTheme.Light)">ساده (روشن)</MudMenuItem>
+            <MudMenuItem OnClick="() => Theme.Set(AppTheme.Glass)">شیشه‌ای</MudMenuItem>
+            <MudMenuItem OnClick="() => Theme.Set(AppTheme.Dark)">تیره</MudMenuItem>
+        </MudMenu>
+        <UserMenu />
+    </MudAppBar>
+    <MudDrawer @bind-Open="_open" Variant="DrawerVariant.Responsive" Breakpoint="Breakpoint.Md" ClipMode="DrawerClipMode.Always" Elevation="2">
+        <NavMenu />
+    </MudDrawer>
+    <MudMainContent>
+        @if (Workspace is not null)
+        {
+            <MudText Typo="Typo.body2" Class="d-md-none shown-workspace mx-2 mt-2" aria-label="شرکت و سال مالی فعال">
+                @Workspace.Company · @Workspace.FiscalYear @(Workspace.IsClosed ? "(بسته)" : "")
+            </MudText>
+        }
+        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="my-4 px-2 px-sm-4">@Body</MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    [CascadingParameter] public WorkspaceHeader? Workspace { get; set; }
+
+    private bool _open = true;
+    private string? _name;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var u = (await Auth.GetAuthenticationStateAsync()).User;
+        _name = u.Identity?.Name;
+        Ctx.UserName = _name;
+    }
+
+    private void Logout() => Nav.NavigateTo("/logout", forceLoad: true);
+}

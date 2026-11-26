@@ -1,0 +1,87 @@
+@using System.Security.Claims
+@using Wotal.Web.Services
+@inject WorkspaceAccess Access
+@inject UserManager<AppUser> Users
+@inject AuthenticationStateProvider Authentication
+@inject WotalToastService Toast
+
+<MudDialog>
+    <DialogContent>
+        @if (_user is null)
+        {
+            <MudText>کاربر پیدا نشد.</MudText>
+        }
+        else if (_admin)
+        {
+            <MudText>مدیر سیستم به شرکت‌ها و سال‌های مالی دسترسی دارد.</MudText>
+        }
+        else if (_options.Count == 0)
+        {
+            <MudText>سال مالی برای تخصیص دسترسی وجود ندارد.</MudText>
+        }
+        else
+        {
+            @foreach (var option in _options)
+            {
+                <MudCheckBox T="bool" Value="_assigned.Contains(option.YearId)"
+                             ValueChanged="value => Change(option.YearId, value)" Disabled="_busy"
+                             Label="@($"{option.Company} — {option.Year}")" />
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Close()" Disabled="_busy">بستن</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public Guid UserId { get; set; }
+
+    private AppUser? _user;
+    private List<WorkspaceOption> _options = [];
+    private HashSet<Guid> _assigned = [];
+    private bool _admin;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _user = await Users.FindByIdAsync(UserId.ToString());
+        if (_user is null) return;
+        _admin = await Users.IsInRoleAsync(_user, "Admin");
+        if (_admin) return;
+        _options = await Access.AllAsync();
+        _assigned = (await Users.GetClaimsAsync(_user))
+            .Where(x => x.Type == WorkspaceAccess.YearClaim && Guid.TryParse(x.Value, out _))
+            .Select(x => Guid.Parse(x.Value)).ToHashSet();
+    }
+
+    private async Task Change(Guid yearId, bool enabled)
+    {
+        if (_user is null || _busy) return;
+        _busy = true;
+        try
+        {
+            var current = await Users.GetUserAsync((await Authentication.GetAuthenticationStateAsync()).User);
+            if (current is null || !current.IsActive || !await Users.IsInRoleAsync(current, "Admin"))
+            {
+                Toast.Error("مجوز مدیریت دسترسی ندارید.");
+                return;
+            }
+            if (!_options.Any(x => x.YearId == yearId) || enabled == _assigned.Contains(yearId)) return;
+
+            var claim = new Claim(WorkspaceAccess.YearClaim, yearId.ToString());
+            var result = enabled
+                ? await Users.AddClaimAsync(_user, claim)
+                : await Users.RemoveClaimAsync(_user, claim);
+            if (!result.Succeeded)
+            {
+                Toast.Error(string.Join("، ", result.Errors.Select(x => x.Description)));
+                return;
+            }
+            if (enabled) _assigned.Add(yearId);
+            else _assigned.Remove(yearId);
+        }
+        finally { _busy = false; }
+    }
+}

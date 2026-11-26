@@ -1,0 +1,74 @@
+@using Wotal.Finance.Domain
+@using Wotal.Finance.Services
+<div class="wt-cheque-form" dir="rtl">
+        <section class="wt-cheque-section">
+            <div class="wt-cheque-section__title">اطلاعات اصلی چک</div>
+            <div class="wt-cheque-form__grid">
+                <MudTextField @bind-Value="Input.Code" Label="کد داخلی (خالی = خودکار)" Class="wt-cheque-number"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <WotalSearchCombo TValue="ChequeDirection" Label="نوع چک" Items="Directions" Value="Input.Direction"
+                                  Disabled="LockPerson" ValueChanged="ChangeDirection" />
+                <WotalSearchCombo TValue="Guid?" Disabled="LockPerson" Items="@ChequePersonOptions" @bind-Value="Input.PersonId"
+                                  Label="شخص مرتبط" Required="true" RequiredError="شخص الزامی است" />
+                @* Pilot 21.2R: only the bank dropdown is searchable. Other stable selects remain unchanged. *@
+                <WotalSearchCombo TValue="Guid?" Items="@BankSearchOptions" @bind-Value="Input.BankId"
+                                  Label="بانک صادرکننده" Required="true" RequiredError="بانک الزامی است" />
+                <MudTextField @bind-Value="Input.ChequeNumber" Label="شماره بانکی چک" Class="wt-cheque-number"
+                              Required="true" RequiredError="شماره چک الزامی است"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField @bind-Value="Input.SayadiId" Label="شناسه صیادی (اختیاری)" Class="wt-cheque-number"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField T="decimal?" @bind-Value="Input.AmountToman" Label="مبلغ (تومان)"
+                                 Class="wt-grouped-number wt-cheque-number" Required="true" RequiredError="مبلغ الزامی است"
+                                 InputMode="@(InputMode.@decimal)" Culture="@System.Globalization.CultureInfo.InvariantCulture" Format="N0"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <WotalSearchCombo TValue="ChequeStatus" Disabled="LockPerson" Items="@ChequeStatusOptions" @bind-Value="Input.Status"
+                                  Label="وضعیت چک" />
+            </div>
+        </section>
+        <section class="wt-cheque-section">
+            <div class="wt-cheque-section__title">تاریخ‌ها</div>
+            <div class="wt-cheque-form__grid wt-cheque-form__grid--dates">
+                <JalaliDatePicker Label="تاریخ دریافت / صدور" Value="Input.DocumentDate"
+                                  ValueChanged="@((DateTime? d) => Input.DocumentDate = d)" />
+                <JalaliDatePicker Label="تاریخ سررسید" Value="Input.DueDate"
+                                  ValueChanged="@((DateTime? d) => Input.DueDate = d)" />
+                <JalaliDatePicker Label="تاریخ وصول / پاس / تعیین تکلیف (اختیاری)"
+                                  Value="Input.SettlementDate"
+                                  ValueChanged="@((DateTime? d) => Input.SettlementDate = d)" />
+            </div>
+        </section>
+        <details class="wt-cheque-extra">
+            <summary>اطلاعات تکمیلی (شعبه، حساب و توضیحات)</summary>
+            <div class="wt-cheque-form__grid">
+                <MudTextField @bind-Value="Input.BranchName" Label="شعبه (اختیاری)"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField @bind-Value="Input.AccountReference" Label="شماره / شرح حساب بانکی (اختیاری)"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <div class="wt-cheque-form__wide">
+                    <MudTextField @bind-Value="Input.Description" Label="توضیحات" Lines="2"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </div>
+            </div>
+        </details>
+        <MudText Typo="Typo.caption" Class="wt-cheque-note">
+            این بخش صرفاً دفتر پیگیری چک است؛ سال مالی روی چک ذخیره نمی‌شود و فعلاً سند حسابداری خودکار ایجاد نمی‌کند.
+        </MudText>
+    </div>
+@code {
+    [Parameter] public ChequeEditInput Input { get; set; } = default!;
+    [Parameter] public IEnumerable<WotalSearchOption<Guid?>> ChequePersonOptions { get; set; } = [];
+    [Parameter] public IEnumerable<WotalSearchOption<Guid?>> BankSearchOptions { get; set; } = [];
+    [Parameter] public bool LockPerson { get; set; }
+    private static readonly WotalSearchOption<ChequeDirection>[] Directions =
+        [new(ChequeDirection.Received, "دریافتی"), new(ChequeDirection.Issued, "پرداختی")];
+    private void ChangeDirection(ChequeDirection direction)
+    {
+        if (Input.Direction == direction) return;
+        Input.Direction = direction;
+        Input.Status = ChequeLabels.DefaultStatus(direction);
+        Input.SettlementDate = null;
+    }
+    private IEnumerable<WotalSearchOption<ChequeStatus>> ChequeStatusOptions => ChequeLabels.AllowedStatuses(Input.Direction)
+        .Select(s => new WotalSearchOption<ChequeStatus>(s, ChequeLabels.Status(s)));
+}

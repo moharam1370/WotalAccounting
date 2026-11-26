@@ -1,0 +1,468 @@
+@page "/m/finance/cheques"
+@using Wotal.Finance.Domain
+@using Wotal.Finance.Services
+@attribute [Authorize(Policy = "finance.cheques")]
+@inject ICurrentContext WorkContext
+@inherits SalesPanelBase
+@inject FinanceChequeService ChequeService
+@inject FinanceChequeVoucherService ChequeVouchers
+@inject IDialogService Dialogs
+@inject WotalToastService Toast
+<PageTitle>مدیریت چک‌ها | ووتال</PageTitle>
+
+
+<MudText Typo="Typo.h5" Class="mb-3">چک‌ها</MudText>
+@if (Source.HasValue)
+{
+    <a class="wt-origin-link" href="m/finance/cheques">نمایش همهٔ چک‌ها</a>
+    @if (_sourceMissing) { <MudAlert Severity="Severity.Warning">چک مبنا در شرکت جاری پیدا نشد.</MudAlert> }
+}
+<MudTabs @bind-ActivePanelIndex="_activeTab" Rounded="true" KeepPanelsAlive="false"
+         TabPanelsClass="pa-0" Class="mb-2 wt-mobile-tabs">
+    <MudTabPanel Text="مدیریت چک‌ها" Icon="@Icons.Material.Filled.Payments">
+<MudPaper Class="glass-card pa-3 mb-3">
+    <WotalActionBar PrimaryLabel="نوع چک" ShowAction="false">
+        <PrimaryFilter>
+            <WotalSearchCombo TValue="ChequeDirection" Items="@ChequeDirectionOptions" Value="_direction"
+                              Disabled="@Source.HasValue" ValueChanged="DirectionChanged" />
+        </PrimaryFilter>
+    </WotalActionBar>
+</MudPaper>
+
+@if (_companyId == Guid.Empty)
+{
+    <MudAlert Severity="Severity.Info">ابتدا یک شرکت تعریف کنید.</MudAlert>
+}
+else
+{
+    <GridLookupBar @bind-Search="_search" Reload="RefreshCheques" Disabled="_busy" Placeholder="جستجو در کد، شماره چک، بانک، نام شخص و شناسه صیادی">
+<MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add"
+                       Disabled="@(_busy || _companyId == Guid.Empty || Source.HasValue)" OnClick="Create"
+                       aria-label="چک جدید">چک جدید</MudButton>
+</GridLookupBar>
+    <MudTable Items="Filtered.OrderByDescending(x => x.DocumentDate).ThenByDescending(x => x.Id)" T="FinanceCheque" Dense="true" Hover="true" Striped="true"
+              Breakpoint="Breakpoint.Sm" RowsPerPage="10">
+        <HeaderContent>
+            <MudTh>کد داخلی</MudTh><MudTh>شماره چک</MudTh><MudTh>شخص مرتبط</MudTh>
+            <MudTh>بانک</MudTh><MudTh>مبلغ (تومان)</MudTh><MudTh>سررسید</MudTh>
+            <MudTh>وضعیت</MudTh><MudTh Class="wt-actions-cell">عملیات</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="کد داخلی">@context.Code</MudTd>
+            <MudTd DataLabel="شماره چک">@context.ChequeNumber</MudTd>
+            <MudTd DataLabel="شخص مرتبط">@context.Person.Name</MudTd>
+            <MudTd DataLabel="بانک">@context.BankName</MudTd>
+            <MudTd DataLabel="مبلغ (تومان)">@MoneyAmount.FormatNumber(context.AmountToman)</MudTd>
+            <MudTd DataLabel="سررسید">@Persian.Date(context.DueDate)</MudTd>
+            <MudTd DataLabel="وضعیت">
+                <MudChip T="string" Size="Size.Small" Color="@StatusColor(context.Status)">
+                    @ChequeLabels.Status(context.Status)
+                </MudChip>
+                @if (IsOverdue(context))
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Error">سررسید گذشته</MudText>
+                }
+            </MudTd>
+            <MudTd DataLabel="عملیات" Class="wt-actions-cell"><div class="wt-row-actions">
+                <AuthorizeView Policy="@(context.Direction == ChequeDirection.Received ? "finance.sales-invoices" : "finance.purchase-invoices")" Context="invoiceAccess">
+                    <InvoiceChequeButton Id="context.Id" Sale="@(context.Direction == ChequeDirection.Received)" FromLedger="true" />
+                </AuthorizeView>
+                @if (context.Direction == ChequeDirection.Received && (context.Status is (ChequeStatus.Received or ChequeStatus.Deposited) || (context.Status == ChequeStatus.Collected && (!_documentLinks.ContainsKey((context.Id, ChequeVoucherEvent.Registration)) || !_documentLinks.ContainsKey((context.Id, ChequeVoucherEvent.Settlement)))) ))
+                {
+                    <MudButton Size="Size.Small" Color="Color.Success" Disabled="_busy" OnClick="@(() => Collect(context))">@(context.Status == ChequeStatus.Collected ? "تکمیل اسناد وصول" : "ثبت وصول")</MudButton>
+                }
+                <MudButton Size="Size.Small" OnClick="() => Reverse(context)" Disabled="_busy">برگشت / استرداد</MudButton>
+                <div class="wt-cheque-actions">
+                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                               OnClick="@(() => Edit(context))">ویرایش</MudButton>
+                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Secondary"
+                               Disabled="@_busy" OnClick="@(() => OpenVoucherActions(context))"
+                               aria-label="اسناد چک">اسناد</MudButton>
+                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Error"
+                               OnClick="@(() => Remove(context))">حذف</MudButton>
+                </div>
+            </div></MudTd>
+        </RowTemplate>
+        <NoRecordsContent>چکی با این مشخصات پیدا نشد.</NoRecordsContent>
+        <PagerContent>
+            <MudTablePager RowsPerPageString="تعداد در صفحه"
+                           InfoFormat="{first_item}-{last_item} از {all_items}" />
+        </PagerContent>
+    </MudTable>
+    <MudText Typo="Typo.caption" Class="mt-2">
+        از «اسناد» در هر ردیف می‌توانید پیش‌نویس ثبت اولیه یا وصول/پاس را ایجاد و سند موجود را مشاهده کنید. قطعی‌کردن در «اسناد حسابداری» انجام می‌شود.
+    </MudText>
+}
+
+    </MudTabPanel>
+    <MudTabPanel Text="اسناد چک‌ها" Icon="@Icons.Material.Filled.Description">
+        <MudPaper Class="glass-card pa-3 mb-3">
+            <WotalActionBar PrimaryLabel="نوع چک">
+                <PrimaryFilter>
+                    <WotalSearchCombo TValue="ChequeDirection" Items="@ChequeDirectionOptions" Value="_direction"
+                                      Disabled="@Source.HasValue" ValueChanged="DirectionChanged" />
+                </PrimaryFilter>
+            </WotalActionBar>
+        </MudPaper>
+        @if (_companyId == Guid.Empty)
+        {
+            <MudAlert Severity="Severity.Info">ابتدا یک شرکت تعریف کنید.</MudAlert>
+        }
+        else
+        {
+            <MudAlert Severity="Severity.Info" Class="mb-3">
+                این تب وضعیت سندهای هر چک را یکجا نشان می‌دهد. ایجاد پیش‌نویس و مشاهده اسناد موجود، از همان پنجره قبلی انجام می‌شود؛
+                قطعی‌کردن سند همچنان در بخش «اسناد حسابداری» است.
+            </MudAlert>
+            @if (!string.IsNullOrEmpty(_documentLoadError))
+            {
+                <MudAlert Severity="Severity.Warning" Class="mb-3">@_documentLoadError</MudAlert>
+            }
+            <GridLookupBar @bind-Search="_voucherSearch" Reload="RefreshCheques" Disabled="_busy" Placeholder="جستجو در شماره چک، نام شخص، بانک و کد داخلی" />
+    <MudTable T="FinanceCheque" Items="DocumentFiltered.OrderByDescending(x => x.DocumentDate).ThenByDescending(x => x.Id)" Dense="true" Hover="true" Striped="true"
+                      Breakpoint="Breakpoint.Sm" RowsPerPage="10">
+                <HeaderContent>
+                    <MudTh>شماره چک</MudTh><MudTh>شخص مرتبط</MudTh><MudTh>مبلغ (تومان)</MudTh>
+                    <MudTh>ثبت اولیه</MudTh><MudTh>وصول / پاس</MudTh><MudTh>سند اصلاحی</MudTh><MudTh Class="wt-actions-cell">عملیات</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="شماره چک">@context.ChequeNumber</MudTd>
+                    <MudTd DataLabel="شخص مرتبط">@context.Person.Name</MudTd>
+                    <MudTd DataLabel="مبلغ (تومان)">@MoneyAmount.FormatNumber(context.AmountToman)</MudTd>
+                    <MudTd DataLabel="ثبت اولیه">@DocumentStatus(context.Id, ChequeVoucherEvent.Registration)</MudTd>
+                    <MudTd DataLabel="وصول / پاس">@DocumentStatus(context.Id, ChequeVoucherEvent.Settlement)</MudTd>
+                    <MudTd DataLabel="سند اصلاحی">@DocumentStatus(context.Id, ChequeVoucherEvent.Reversal)</MudTd>
+                    <MudTd DataLabel="عملیات" Class="wt-actions-cell"><div class="wt-row-actions">
+                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                   Disabled="@_busy" OnClick="@(() => OpenVoucherActions(context))">
+                            بررسی اسناد
+                        </MudButton>
+                    </div></MudTd>
+                </RowTemplate>
+                <NoRecordsContent>چکی با این مشخصات پیدا نشد.</NoRecordsContent>
+                <PagerContent>
+                    <MudTablePager RowsPerPageString="تعداد در صفحه"
+                                   InfoFormat="{first_item}-{last_item} از {all_items}" />
+                </PagerContent>
+            </MudTable>
+        }
+    </MudTabPanel>
+    <MudTabPanel Text="یادآوری‌ها" Icon="@Icons.Material.Filled.Notifications">
+        <ChequeRemindersPanel SelectedCompanyId="_companyId" />
+    </MudTabPanel>
+</MudTabs>
+
+@code {
+    [SupplyParameterFromQuery(Name = "tab")]
+    [Parameter] public string? ViewTab { get; set; }
+    [SupplyParameterFromQuery(Name = "source")] public Guid? Source { get; set; }
+    private (Guid? Id, Guid Company)? _loadedSource;
+    private bool _sourceMissing;
+    private int _activeTab;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = (Source, _companyId);
+        if (_loadedSource == key) return;
+        _loadedSource = key;
+        _sourceMissing = false;
+        _search = "";
+        _voucherSearch = "";
+        if (Source is Guid source)
+        {
+            var cheque = await ChequeService.FindAsync(_companyId, source);
+            if (_loadedSource != key) return;
+            _sourceMissing = cheque == null;
+            if (cheque != null) _direction = cheque.Direction;
+        }
+        await Load();
+    }
+
+
+    protected override void OnParametersSet()
+    {
+        _activeTab = ViewTab?.ToLowerInvariant() switch
+        {
+            "vouchers" or "documents" => 1,
+            "reminders" => 2,
+            _ => 0
+        };
+    }
+
+    private static readonly WotalSearchOption<ChequeDirection>[] ChequeDirectionOptions =
+    [
+        new(ChequeDirection.Received, "چک‌های دریافتی"),
+        new(ChequeDirection.Issued, "چک‌های پرداختی")
+    ];
+
+    private IEnumerable<WotalSearchOption<Guid?>> ChequePersonOptions =>
+        _persons.Select(p => new WotalSearchOption<Guid?>((Guid?)p.Id, $"{p.Code} — {p.Name}"));
+
+    private IEnumerable<WotalSearchOption<ChequeStatus>> ChequeStatusOptions =>
+        ChequeLabels.AllowedStatuses(_edit.Direction)
+            .Select(s => new WotalSearchOption<ChequeStatus>(s, ChequeLabels.Status(s)));
+
+    // The value is the existing BankId; only the visible option labels are searchable.
+    private IEnumerable<WotalSearchOption<Guid?>> BankSearchOptions =>
+        _banks.Select(bank => new WotalSearchOption<Guid?>((Guid?)bank.Id, bank.Name));
+
+    private List<Person> _persons = new();
+    private List<FinanceBank> _banks = new();
+    private List<FinanceCheque> _items = new();
+    private Dictionary<(Guid ChequeId, ChequeVoucherEvent Event), FinanceChequeVoucher> _documentLinks = new();
+    private string? _documentLoadError;
+    private string _voucherSearch = "";
+    private Guid _companyId => WorkContext.CompanyId ?? Guid.Empty;
+    private ChequeDirection _direction = ChequeDirection.Received;
+    private ChequeEditInput _edit = new();
+    private string _search = "";
+    private async Task RefreshCheques()
+    {
+        if (_busy) return;
+        _busy = true;
+        try { await Load(); }
+        finally { _busy = false; }
+    }
+    private bool _busy;
+
+    private IEnumerable<FinanceCheque> Filtered => string.IsNullOrWhiteSpace(_search) ? _items
+        : _items.Where(x => Persian.Norm($"{x.Code} {x.ChequeNumber} {x.SayadiId} {x.Person.Name} {x.BankName} {x.BranchName} {x.Description}")
+            .Contains(Persian.Norm(_search)));
+
+    private IEnumerable<FinanceCheque> DocumentFiltered => string.IsNullOrWhiteSpace(_voucherSearch) ? _items
+        : _items.Where(x => Persian.Norm($"{x.Code} {x.ChequeNumber} {x.Person.Name} {x.BankName}")
+            .Contains(Persian.Norm(_voucherSearch)));
+
+    private string DocumentStatus(Guid chequeId, ChequeVoucherEvent evt) =>
+        _documentLinks.TryGetValue((chequeId, evt), out var link)
+            ? $"سند {link.Voucher.Number} ({(link.Voucher.Status == VoucherStatus.Posted ? "قطعی" : "پیش‌نویس")})"
+            : "ثبت نشده";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _banks = await ChequeService.BanksAsync();
+        await LoadCompany();
+    }
+
+    private async Task DirectionChanged(ChequeDirection direction)
+    {
+        _direction = direction;
+        await Load();
+    }
+
+    private async Task LoadCompany()
+    {
+        _persons = _companyId == Guid.Empty ? new() : await ChequeService.PersonsAsync(_companyId);
+        await Load();
+        await LoadDocumentLinks();
+    }
+
+    private async Task Load()
+    {
+        var company = _companyId;
+        var direction = _direction;
+        var source = Source;
+        var rows = company == Guid.Empty ? new List<FinanceCheque>() : await ChequeService.ListAsync(company, direction);
+        if (company == _companyId && direction == _direction && source == Source)
+            _items = source.HasValue ? rows.Where(x => x.Id == source.Value).ToList() : rows;
+    }
+
+    private async Task LoadDocumentLinks()
+    {
+        _documentLinks.Clear();
+        _documentLoadError = null;
+        if (_companyId == Guid.Empty) return;
+        try
+        {
+            var links = await ChequeVouchers.LinksAsync(_companyId);
+            _documentLinks = links.ToDictionary(x => (x.ChequeId, x.Event));
+        }
+        catch (Exception)
+        {
+            // خطای بارگذاری خلاصه اسناد نباید مدار Blazor یا فرم مدیریت چک را از کار بیندازد.
+            _documentLoadError = "وضعیت اسناد چک بارگذاری نشد؛ سرویس و جدول ارتباط اسناد چک را بررسی کنید.";
+        }
+    }
+
+    // سندها از خود ردیف چک قابل دسترسی هستند؛ UI و ثبت/ویرایش چک دست نخورده مانده است.
+    private async Task OpenVoucherActions(FinanceCheque cheque)
+    {
+        if (_busy || _companyId == Guid.Empty) return;
+        _busy = true;
+        try
+        {
+            var dialog = await Dialogs.ShowAsync<ChequeVoucherActionsDialog>(
+                $"اسناد چک شماره {cheque.ChequeNumber}",
+                new DialogParameters<ChequeVoucherActionsDialog>
+                {
+                    { x => x.CompanyId, _companyId },
+                    { x => x.ChequeId, cheque.Id }
+                },
+                new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, BackdropClick = false });
+            await dialog.Result;
+            // بعد از بازگشت، اطلاعات چک دوباره دریافت می‌شود؛ ایجاد سند وضعیت خود چک را تغییر نمی‌دهد.
+            await Load();
+            await LoadDocumentLinks();
+        }
+        catch (Exception)
+        {
+            Toast.Error("نمایش اسناد چک ناموفق بود. وضعیت سرویس و Migration آپدیت ۲۴ را بررسی کنید.", 6500);
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task Collect(FinanceCheque row)
+    {
+        if (_busy || WorkContext.FiscalYearId is not Guid year) return;
+        _busy = true;
+        try
+        {
+            DateTime? date = row.SettlementDate ?? DateTime.Today;
+            var accounts = await ChequeVouchers.BankAccountsAsync(_companyId);
+            var options = accounts.Select(a => new WotalSearchOption<Guid?>(a.Id,
+                $"{a.Bank.Name} · {a.Title} · {Persian.Digits(a.AccountNumber)}")).ToList();
+            Guid? bank = accounts.Count == 1 ? accounts[0].Id : null;
+            RenderFragment fields = @<div>
+                @if (row.Status == ChequeStatus.Collected && row.SettlementDate.HasValue)
+                { <p>تاریخ وصول: @Persian.Date(row.SettlementDate.Value)</p> }
+                else { <JalaliDatePicker @bind-Value="date" Label="تاریخ واقعی وصول" /> }
+                <WotalSearchCombo TValue="Guid?" Items="options" @bind-Value="bank" Label="حساب بانکی مقصد" />
+            </div>;
+            async Task<bool> Save()
+            {
+                if (date == null) { Toast.Error("تاریخ وصول را وارد کنید."); return false; }
+                using var scope = BeginOperation();
+                var service = scope.ServiceProvider.GetRequiredService<FinanceChequeService>();
+                var error = await service.CollectAsync(_companyId, year, row.Id, row.RowStamp, date.Value, bank);
+                if (error != null) Toast.Error(error);
+                return error == null;
+            }
+            var dialog = await Dialogs.ShowAsync<EditDialog>($"وصول چک شماره {Persian.Digits(row.ChequeNumber)}",
+                new DialogParameters<EditDialog> { { x => x.Body, fields }, { x => x.OnSave, (Func<Task<bool>>)Save },
+                    { x => x.SaveText, "ثبت وصول" } });
+            if ((await dialog.Result) is { Canceled: false })
+            {
+                await Load();
+                await LoadDocumentLinks();
+                Toast.Success("وصول و اسناد مرتبط ثبت شدند.");
+            }
+        }
+        catch (Exception) { Toast.Error("نتیجه وصول را با بازخوانی دفتر چک بررسی کنید."); }
+        finally { _busy = false; }
+    }
+
+    private async Task Reverse(FinanceCheque row)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            var options = (row.Direction == ChequeDirection.Received
+                ? new[] { ChequeStatus.ReceivedBounced, ChequeStatus.Returned }
+                : new[] { ChequeStatus.IssuedBounced, ChequeStatus.Cancelled })
+                .Select(x => new WotalSearchOption<ChequeStatus>(x, ChequeLabels.Status(x))).ToList();
+            var status = options[0].Value;
+            DateTime? date = DateTime.Today;
+            RenderFragment body = @<div><WotalSearchCombo TValue="ChequeStatus" Items="options" @bind-Value="status" Label="نوع عملیات" />
+                <JalaliDatePicker @bind-Value="date" Label="تاریخ رویداد" /></div>;
+            async Task<bool> Save()
+            {
+                if (date == null || WorkContext.FiscalYearId is not Guid year) return false;
+                var error = await ChequeService.ReverseAsync(_companyId, year, row.Id, row.RowStamp, status, date.Value);
+                if (error != null) Toast.Error(error);
+                return error == null;
+            }
+            var dialog = await Dialogs.ShowAsync<EditDialog>($"برگشت / استرداد چک {row.ChequeNumber}",
+                new DialogParameters<EditDialog> { { x => x.Body, body }, { x => x.OnSave, (Func<Task<bool>>)Save }, { x => x.SaveText, "ثبت رویداد" } });
+            if ((await dialog.Result) is { Canceled:false }) { await Load(); await LoadDocumentLinks(); }
+        }
+        catch (Exception) { Toast.Error("نتیجه عملیات را با بازخوانی چک بررسی کنید."); }
+        finally { _busy = false; }
+    }
+
+    private Task Create() => Edit(null);
+
+    private RenderFragment Form() => @<ChequeFields Input="_edit" ChequePersonOptions="ChequePersonOptions" BankSearchOptions="BankSearchOptions" />;
+
+    private async Task Edit(FinanceCheque? cheque)
+    {
+        if (_busy || _companyId == Guid.Empty) return;
+        _busy = true;
+        try
+        {
+            if (cheque is null)
+            {
+                _edit = new ChequeEditInput
+                {
+                    CompanyId = _companyId, Direction = _direction,
+                    Status = ChequeLabels.DefaultStatus(_direction), DocumentDate = DateTime.Today,
+                    DueDate = DateTime.Today
+                };
+            }
+            else
+            {
+                var reason = await ChequeService.EditBlockReasonAsync(_companyId, cheque.Id);
+                if (reason != null) { Toast.Error(reason); return; }
+                var latest = await ChequeService.FindAsync(_companyId, cheque.Id);
+                if (latest is null) { Toast.Error("چک پیدا نشد."); return; }
+                _edit = FinanceChequeService.ToInput(latest);
+                // بانک‌های ثبت‌شده در نسخه قبل با نام متنی: در صورت تطبیق، کمبو را خودکار پر کن.
+                if (_edit.BankId is null)
+                {
+                    _edit.BankId = _banks.FirstOrDefault(b =>
+                        string.Equals(b.Name.Trim(), _edit.BankName?.Trim(), StringComparison.Ordinal))?.Id;
+                }
+            }
+            Func<Task<bool>> save = async () =>
+            {
+                using var scope = BeginOperation();
+                var service = scope.ServiceProvider.GetRequiredService<FinanceChequeService>();
+                var (id, error) = await service.SaveAsync(_edit);
+                if (error is not null) { Toast.Error(error, 6500); return false; }
+                _edit.Id = id;
+                return true;
+            };
+            var dialog = await Dialogs.ShowAsync<EditDialog>(cheque is null ? "ثبت چک جدید" : "ویرایش چک",
+                new DialogParameters<EditDialog>
+                {
+                    { x => x.Body, Form() },
+                    { x => x.OnSave, save },
+                    { x => x.DialogClass, "wt-cheque-dialog" }
+                },
+                new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, BackdropClick = false });
+            if ((await dialog.Result) is { Canceled: false })
+            {
+                _direction = _edit.Direction;
+                await Load();
+                await LoadDocumentLinks();
+                Toast.Success("اطلاعات چک ذخیره شد.");
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task Remove(FinanceCheque cheque)
+    {
+        if (_busy) return;
+        if (await Dialogs.ShowMessageBoxAsync("حذف چک",
+                $"چک شماره «{cheque.ChequeNumber}» از دفتر چک‌ها حذف شود؟",
+                yesText: "حذف", cancelText: "انصراف") != true) return;
+        using var scope = BeginOperation();
+        var service = scope.ServiceProvider.GetRequiredService<FinanceChequeService>();
+        var error = await service.DeleteAsync(_companyId, cheque.Id);
+        if (error is not null) Toast.Error(error);
+        else { await Load(); Toast.Success("چک حذف شد."); }
+    }
+
+    private static bool IsOverdue(FinanceCheque cheque) =>
+        ChequeLabels.IsOutstanding(cheque.Status) && cheque.DueDate.Date < DateTime.Today;
+
+    private static Color StatusColor(ChequeStatus status) => status switch
+    {
+        ChequeStatus.Collected or ChequeStatus.Cleared => Color.Success,
+        ChequeStatus.ReceivedBounced or ChequeStatus.IssuedBounced => Color.Error,
+        ChequeStatus.Returned or ChequeStatus.Cancelled => Color.Default,
+        ChequeStatus.Deposited => Color.Info,
+        _ => Color.Warning
+    };
+}

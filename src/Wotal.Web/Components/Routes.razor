@@ -1,0 +1,73 @@
+@inject NavigationManager Navigation
+@inject ICurrentContext Current
+@inject AuthenticationStateProvider Authentication
+@inject Wotal.Web.Services.WorkspaceAccess Workspaces
+
+@if (_ready)
+{
+<CascadingValue Value="_workspace" IsFixed="true">
+@if (_workspace is not null)
+{
+    <Microsoft.AspNetCore.Components.Sections.SectionContent SectionName="invoice-attention"><Wotal.Web.Components.Pages.Finance.InvoiceAttention /></Microsoft.AspNetCore.Components.Sections.SectionContent>
+}
+<ChequeReminderStartup />
+<Router AppAssembly="typeof(Program).Assembly">
+    <Found Context="routeData">
+        @if (_workspace is null && !CanOpenWithoutWorkspace(routeData.PageType))
+        {
+            <LayoutView Layout="typeof(MainLayout)">
+                <MudAlert Severity="Severity.Info"><a href="/workspace">برای ادامه شرکت و سال مالی را انتخاب کنید.</a></MudAlert>
+            </LayoutView>
+        }
+        else
+        {
+            <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)">
+                <NotAuthorized Context="authorization">
+                    @if (authorization.User.Identity?.IsAuthenticated == true)
+                    {
+                        <MudAlert Severity="Severity.Warning">برای این بخش دسترسی ندارید.</MudAlert>
+                    }
+                    else
+                    {
+                        <RedirectToLogin />
+                    }
+                </NotAuthorized>
+            </AuthorizeRouteView>
+        }
+    </Found>
+    <NotFound>
+        <LayoutView Layout="typeof(MainLayout)"><MudText Typo="Typo.h6">صفحه پیدا نشد.</MudText></LayoutView>
+    </NotFound>
+</Router>
+</CascadingValue>
+}
+
+@code {
+    private bool _ready;
+    private WorkspaceHeader? _workspace;
+
+    private static bool CanOpenWithoutWorkspace(Type page) =>
+        page == typeof(Pages.Login) || page == typeof(Pages.Workspace) ||
+        page == typeof(Pages.AccessDenied) || page == typeof(Pages.Error) ||
+        page == typeof(Pages.Platform.Companies) || page == typeof(Pages.Platform.FiscalYears);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Wotal.Web.Services.WorkspaceAccess.TryParsePath(new Uri(Navigation.BaseUri).AbsolutePath,
+            out var company, out var year, out _, out _))
+        {
+            var principal = (await Authentication.GetAuthenticationStateAsync()).User;
+            var workspace = (await Workspaces.ListAsync(principal, company, year)).SingleOrDefault();
+            if (workspace is null)
+            {
+                Navigation.NavigateTo("/workspace", forceLoad: true);
+                return;
+            }
+            _workspace = new(workspace.Company, workspace.Year, workspace.IsClosed);
+            Current.CompanyId = company;
+            Current.FiscalYearId = year;
+            Current.UserName = principal.Identity?.Name;
+        }
+        _ready = true;
+    }
+}

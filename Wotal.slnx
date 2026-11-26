@@ -1,0 +1,22 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Wotal.SharedKernel/Wotal.SharedKernel.csproj" />
+    <Project Path="src/Wotal.Contracts/Wotal.Contracts.csproj" />
+    <Project Path="src/Wotal.Data/Wotal.Data.csproj" />
+    <Project Path="src/Wotal.Data.SqlServer/Wotal.Data.SqlServer.csproj" />
+    <Project Path="src/Wotal.Reporting/Wotal.Reporting.csproj" />
+    <Project Path="src/Wotal.UI/Wotal.UI.csproj" />
+    <Project Path="src/Wotal.Web/Wotal.Web.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/">
+    <Project Path="src/Wotal.Platform/Wotal.Platform.csproj" />
+    <Project Path="src/Wotal.Hr/Wotal.Hr.csproj" />
+    <Project Path="src/Wotal.Finance/Wotal.Finance.csproj" />
+    <Project Path="src/Wotal.Quality/Wotal.Quality.csproj" />
+    <Project Path="src/Wotal.Payroll/Wotal.Payroll.csproj" />
+    <Project Path="src/Wotal.Warehouse/Wotal.Warehouse.csproj" />
+    <Project Path="src/Wotal.Production/Wotal.Production.csproj" />
+    <Project Path="src/Wotal.Crm/Wotal.Crm.csproj" />
+    <Project Path="src/Wotal.Design/Wotal.Design.csproj" />
+  </Folder>
+</Solution>

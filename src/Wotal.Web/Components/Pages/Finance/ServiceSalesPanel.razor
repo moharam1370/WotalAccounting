@@ -1,0 +1,95 @@
+@inherits SalesPanelBase
+@using Wotal.Warehouse.Services
+@using Wotal.Finance.Domain
+@using Wotal.Finance.Services
+@inject IDialogService Dialogs
+@inject WotalToastService Toast
+
+@if (_yearId == Guid.Empty)
+{
+    <MudAlert Severity="Severity.Info">برای مشاهدهٔ سوابق، شرکت و سال مالی را انتخاب کنید.</MudAlert>
+}
+else
+{
+    <GridLookupBar @bind-Search="_gridQuery" Reload="RefreshGrid" Disabled="_busy" ShowCreate="false" />
+    <MudTable T="ServiceSaleHistoryRow" Items="VisibleSales" Dense="true" Hover="true" Striped="true"
+              Breakpoint="Breakpoint.Sm" RowsPerPage="10">
+        <HeaderContent>
+            <MudTh>شماره فاکتور</MudTh><MudTh>تاریخ</MudTh><MudTh>مشتری</MudTh>
+            <MudTh>شرح خدمت</MudTh><MudTh>مبلغ خدمت (تومان)</MudTh><MudTh>سند حسابداری</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="شماره فاکتور">@Persian.Digits(context.Number)</MudTd>
+            <MudTd DataLabel="تاریخ"><bdi dir="ltr">@Persian.DocumentStamp(context.InvoiceDate, context.CreatedAt)</bdi></MudTd>
+            <MudTd DataLabel="مشتری">@context.Customer.Name</MudTd>
+            <MudTd DataLabel="شرح خدمت">@context.ServiceDescription</MudTd>
+            <MudTd DataLabel="مبلغ خدمت (تومان)">@MoneyAmount.FormatNumber(context.AmountToman)</MudTd>
+            <MudTd DataLabel="سند حسابداری">
+                <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Text" Disabled="_busy"
+                           OnClick="@(() => ShowVoucher(context))">
+                    @($"سند {Persian.Digits(context.VoucherNumber)}")
+                </MudButton>
+                <MudChip T="string" Size="Size.Small"
+                         Color="@(context.Status == VoucherStatus.Posted ? Color.Success : Color.Warning)">
+                    @(context.Status == VoucherStatus.Posted ? "قطعی" : "پیش‌نویس")
+                </MudChip>
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>فاکتور صادرشده‌ای با خدمت مطابق جست‌وجو پیدا نشد.</NoRecordsContent>
+        <PagerContent><MudTablePager RowsPerPageString="تعداد در صفحه" InfoFormat="{first_item}-{last_item} از {all_items}" /></PagerContent>
+    </MudTable>
+}
+
+@code {
+    private string _gridQuery = "";
+    private async Task RefreshGrid()
+    {
+        if (_busy) return;
+        _busy = true;
+        try { await Load(); }
+        catch (Exception) { Toast.Error("بازخوانی انجام نشد. دوباره تلاش کنید."); }
+        finally { _busy = false; }
+    }
+
+    
+    private List<ServiceSaleHistoryRow> _items = [];
+    private Guid _companyId => Current.CompanyId ?? Guid.Empty;
+    private Guid _yearId => Current.FiscalYearId ?? Guid.Empty;
+    private bool _busy;
+
+    private IEnumerable<ServiceSaleHistoryRow> VisibleSales => _items.Where(x => GridLookupBar.Matches(_gridQuery,
+        $"{x.Number} {Persian.Date(x.InvoiceDate)} {x.Customer.Name} {x.ServiceDescription} {x.AmountToman} {x.VoucherNumber}"));
+    protected override async Task OnInitializedAsync()
+    {
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        using var operation = BeginOperation();
+        var sales = operation.ServiceProvider.GetRequiredService<GoodsSaleService>();
+        _items = _yearId == Guid.Empty ? [] : await sales.ServiceHistoryAsync();
+    }
+
+    private async Task ShowVoucher(ServiceSaleHistoryRow invoice)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            using var operation = BeginOperation();
+            var vouchers = operation.ServiceProvider.GetRequiredService<AccountingVoucherService>();
+            var voucher = await vouchers.FindAsync(_companyId, _yearId, invoice.VoucherId);
+            if (voucher is null) { Toast.Error("سند فروش پیدا نشد."); return; }
+
+            var parameters = new DialogParameters<VoucherDetailsDialog>
+            {
+                { x => x.Voucher, voucher },
+                { x => x.Persons, [invoice.Customer] }
+            };
+            await Dialogs.ShowAsync<VoucherDetailsDialog>($"سند شماره {Persian.Digits(voucher.Number)}", parameters,
+                new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true });
+        }
+        finally { _busy = false; }
+    }
+}

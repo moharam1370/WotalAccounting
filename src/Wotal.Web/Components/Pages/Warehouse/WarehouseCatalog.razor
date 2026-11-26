@@ -1,0 +1,59 @@
+@page "/m/warehouse/catalog"
+@page "/m/warehouse/items"
+@page "/m/warehouse/warehouses"
+@page "/m/warehouse/units"
+@using Wotal.Warehouse.Domain
+@attribute [Authorize(Policy = "warehouse.catalog")]
+@inject ICurrentContext WorkContext
+@inject NavigationManager Navigation
+
+<PageTitle>اطلاعات پایه انبار</PageTitle>
+<MudText Typo="Typo.h5" Class="mb-3">اطلاعات پایه انبار</MudText>
+
+@if (_companyId == Guid.Empty)
+{
+    <MudAlert Severity="Severity.Info">برای ثبت اطلاعات انبار، یک شرکت انتخاب کنید.</MudAlert>
+}
+else
+{
+    <MudTabs ActivePanelIndex="_activeTab" ActivePanelIndexChanged="TabChanged" Rounded="true"
+             KeepPanelsAlive="false" TabPanelsClass="pa-0" Class="wt-mobile-tabs">
+        <MudTabPanel Text="کالاها" Icon="@Icons.Material.Filled.Inventory2">
+            <WarehouseDefinitionList TDefinition="StockItem" CompanyId="_companyId" Title="کالا" />
+        </MudTabPanel>
+        <MudTabPanel Text="دسته‌بندی‌ها" Icon="@Icons.Material.Filled.Category">
+            <WarehouseDefinitionList TDefinition="ItemCategory" CompanyId="_companyId" Title="دسته‌بندی" />
+        </MudTabPanel>
+        <MudTabPanel Text="واحدها" Icon="@Icons.Material.Filled.Straighten">
+            <WarehouseDefinitionList TDefinition="StockUnit" CompanyId="_companyId" Title="واحد شمارش" />
+        </MudTabPanel>
+        <MudTabPanel Text="انبارها" Icon="@Icons.Material.Filled.Warehouse">
+            <WarehouseDefinitionList TDefinition="StorageWarehouse" CompanyId="_companyId" Title="انبار" />
+        </MudTabPanel>
+    </MudTabs>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? Tab { get; set; }
+
+    private static readonly string[] Tabs = ["items", "categories", "units", "warehouses"];
+    private Guid _companyId => WorkContext.CompanyId ?? Guid.Empty;
+    private int _activeTab;
+
+    protected override void OnParametersSet()
+    {
+        var path = new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/');
+        var requested = Tab ?? path[(path.LastIndexOf('/') + 1)..];
+        _activeTab = Math.Max(0, Array.IndexOf(Tabs, requested));
+    }
+
+    private void TabChanged(int index)
+    {
+        if (index == _activeTab || index < 0 || index >= Tabs.Length)
+            return;
+
+        _activeTab = index;
+        Navigation.NavigateTo($"m/warehouse/catalog?tab={Tabs[index]}");
+    }
+}

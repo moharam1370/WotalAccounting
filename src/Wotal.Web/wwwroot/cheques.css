@@ -1,0 +1,33 @@
+/* Wotal / Treasury: compact dialog, scoped to cheque form only. */
+.wt-cheque-dialog .mud-dialog-content { padding: 10px 16px 6px; }
+.wt-cheque-dialog .mud-dialog-title { padding: 14px 18px 8px; }
+.wt-cheque-form { width: 100%; max-width: 100%; }
+.wt-cheque-section {
+    padding: 11px 12px 8px;
+    border: 1px solid rgba(75, 105, 130, .20);
+    border-radius: 12px;
+    margin-bottom: 10px;
+}
+.wt-cheque-section__title { font-size: .86rem; font-weight: 700; margin-bottom: 9px; }
+.wt-cheque-form__grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px 12px; align-items: start; }
+.wt-cheque-form__grid > * { min-width: 0; }
+.wt-cheque-form__grid--dates { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.wt-cheque-form__wide { grid-column: 1/-1; }
+.wt-cheque-extra { border: 1px solid rgba(75,105,130,.24); border-radius: 12px; margin: 0 0 9px; }
+.wt-cheque-extra > summary { cursor: pointer; padding: 11px 13px; font-size: .88rem; font-weight: 600; }
+.wt-cheque-extra[open] > summary { border-bottom: 1px solid rgba(75,105,130,.15); }
+.wt-cheque-extra > .wt-cheque-form__grid { padding: 13px; }
+.wt-cheque-number input { text-align: center !important; font-variant-numeric: tabular-nums; }
+.wt-cheque-note { display:block; padding: 1px 4px 6px; }
+.wt-cheque-actions { display:flex; flex-wrap:wrap; gap:4px; }
+/* All numeric inputs in Wotal should use centered text; codes entered as text use wt-cheque-number. */
+input[type="number"] { text-align: center; font-variant-numeric: tabular-nums; }
+@media(max-width:720px) {
+ .wt-cheque-form__grid--dates { grid-template-columns: minmax(0,1fr); }
+ .wt-cheque-dialog .mud-dialog-content { padding: 8px 10px 4px; }
+ .wt-cheque-section { padding: 10px 10px 7px; }
+}
+@media(max-width:580px) {
+ .wt-cheque-form__grid { grid-template-columns: minmax(0,1fr); gap: 9px; }
+ .wt-cheque-form__wide { grid-column: auto; }
+}

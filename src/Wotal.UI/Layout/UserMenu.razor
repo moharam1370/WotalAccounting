@@ -1,0 +1,27 @@
+@using System.Security.Claims
+@inject AuthenticationStateProvider Auth
+@inject IDialogService Dialogs
+
+<MudButton Variant="Variant.Text" Color="Color.Inherit"
+           OnClick="OpenProfile" Class="px-2" aria-label="نمایش مشخصات حساب کاربری">
+    <MudAvatar Size="Size.Small" Color="Color.Secondary">@_initial</MudAvatar>
+    <MudText Class="d-none d-sm-flex ms-2">@_full</MudText>
+    <MudIcon Icon="@Icons.Material.Filled.ArrowDropDown" Size="Size.Small" Class="ms-1" />
+</MudButton>
+
+@code {
+    private string _full = "", _initial = "?";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var u = (await Auth.GetAuthenticationStateAsync()).User;
+        _full = u.FindFirst("fullname")?.Value ?? u.Identity?.Name ?? "";
+        _initial = string.IsNullOrEmpty(_full) ? "?" : _full[..1].ToUpperInvariant();
+    }
+
+    private async Task OpenProfile()
+    {
+        await Dialogs.ShowAsync<ProfileDialog>("پروفایل کاربری",
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, Position = DialogPosition.TopLeft });
+    }
+}

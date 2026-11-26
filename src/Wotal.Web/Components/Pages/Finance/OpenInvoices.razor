@@ -1,0 +1,121 @@
+@page "/m/finance/sales-purchase-report"
+@inject IDialogService Dialogs
+@inject WotalToastService Toast
+@using Wotal.Warehouse.Services
+@inject ILogger<OpenInvoices> Logger
+@using Microsoft.EntityFrameworkCore
+@inherits OwningComponentBase
+@inject ICurrentContext Current
+@inject AuthenticationStateProvider Authentication
+@inject IAuthorizationService Authorization
+
+<PageTitle>فاکتورهای تسویه‌نشده | ووتال</PageTitle>
+<h1 class="mud-typography mud-typography-h5">فاکتورهای تسویه‌نشده</h1>
+<p>مبالغ به تومان است. دریافت یا پرداخت را از ردیف فاکتور ثبت کنید.</p>
+@if (_error) { <MudAlert Severity="Severity.Error">خواندن گزارش ناموفق بود.</MudAlert> }
+@if (_authorized)
+{
+<div class="controls">
+    <WotalSearchCombo TValue="string" @bind-Value="_kind" Items="Kinds" Label="نوع فاکتور" />
+    <WotalSearchCombo TValue="string" @bind-Value="_status" Items="States" Label="نوع مانده" />
+    <MudTextField T="string" @bind-Value="_search" Immediate="true" Label="جست‌وجو" Placeholder="شماره یا طرف حساب" Variant="Variant.Outlined" Margin="Margin.Dense" FullWidth="true" />
+    <MudButton Disabled="_busy" OnClick="Load">به‌روزرسانی</MudButton>
+</div>
+@if (_busy) { <MudProgressLinear Indeterminate="true" /> }
+else if (!_sales && !_purchases) { <p>برای مشاهده ردیف‌ها، دسترسی فاکتور خرید یا فروش لازم است.</p> }
+else {
+    <p class="my-2">مانده دریافتنی فروش <strong>@MoneyAmount.FormatNumber(Visible.Where(x => x.Kind == "فروش").Sum(x => x.Invoice.Remaining))</strong> · مانده پرداختنی خرید <strong>@MoneyAmount.FormatNumber(Visible.Where(x => x.Kind == "خرید").Sum(x => x.Invoice.Remaining))</strong></p>
+    <MudTable T="Entry" Items="Visible" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm" RowsPerPage="15">
+        <HeaderContent><MudTh>فاکتور</MudTh><MudTh>تاریخ</MudTh><MudTh>طرف حساب</MudTh><MudTh>مبلغ فاکتور</MudTh><MudTh>وصول یا پاس‌شده</MudTh><MudTh>چک در جریان</MudTh><MudTh>مانده تسویه</MudTh><MudTh>مانده بدون چک</MudTh><MudTh>تسویه نقدی</MudTh><MudTh>عملیات</MudTh></HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="فاکتور"><a class="wt-origin-link" href="@context.Link">@context.Kind @Persian.Digits(context.Invoice.Code)</a></MudTd>
+            <MudTd DataLabel="تاریخ"><span class="num"><bdi dir="ltr">@Persian.DocumentStamp(context.Invoice.Date, context.Invoice.CreatedAt)</bdi></span></MudTd>
+            <MudTd DataLabel="طرف حساب">@context.Invoice.Person</MudTd>
+            <MudTd DataLabel="مبلغ فاکتور"><span class="num">@MoneyAmount.FormatNumber(context.Invoice.Total)</span></MudTd>
+            <MudTd DataLabel="وصول یا پاس‌شده"><span class="num">@MoneyAmount.FormatNumber(context.Invoice.Paid)</span></MudTd>
+            <MudTd DataLabel="چک در جریان"><span class="num">@MoneyAmount.FormatNumber(context.Invoice.Pending)</span></MudTd>
+            <MudTd DataLabel="مانده تسویه"><span class="num">@MoneyAmount.FormatNumber(context.Invoice.Remaining)</span></MudTd>
+            <MudTd DataLabel="بدون پوشش"><span class="num">@MoneyAmount.FormatNumber(context.Invoice.Uncovered)</span></MudTd>
+            <MudTd DataLabel="تسویه نقدی">@MoneyAmount.FormatNumber(context.Invoice.Cash)</MudTd>
+            <MudTd DataLabel="عملیات"><MudButton Size="Size.Small" OnClick="() => Cash(context)">@(context.Sale ? "دریافت نقدی" : "پرداخت نقدی")</MudButton>
+            <AuthorizeView Policy="finance.cheques" Context="access"><InvoiceChequeButton Sale="context.Sale" Id="context.Invoice.Id" Changed="Load" /></AuthorizeView></MudTd>
+        </RowTemplate>
+        <NoRecordsContent>فاکتور تسویه‌نشده‌ای با این مشخصات پیدا نشد.</NoRecordsContent>
+        <PagerContent><MudTablePager /></PagerContent>
+    </MudTable>
+}
+}
+else if (!_busy && !_error) { <p>دسترسی مشاهده گزارش را ندارید.</p> }
+@code {
+    private async Task Cash(Entry entry)
+    {
+        var request = Guid.NewGuid();
+        DateTime? date = DateTime.Today;
+        decimal? amount = entry.Invoice.Uncovered > 0 ? entry.Invoice.Uncovered : null;
+        RenderFragment form = @<div><JalaliDatePicker @bind-Value="date" Label="تاریخ تسویه" />
+            <MudTextField T="decimal?" @bind-Value="amount" Label="مبلغ (تومان)" Format="#,##0" Class="wt-grouped-number" />
+            <small>مبلغ بیشتر از مانده بدون چک، در حساب شخص به‌عنوان علی‌الحساب ثبت می‌شود.</small></div>;
+        async Task<bool> Save()
+        {
+            if (!date.HasValue || !amount.HasValue) return false;
+            using var scope = ScopedServices.GetRequiredService<IServiceScopeFactory>().CreateScope();
+            scope.ServiceProvider.GetRequiredService<ICurrentContext>().CopyFrom(Current);
+            var service = new InvoiceChequeService(scope.ServiceProvider.GetRequiredService<IWotalDb>(), Current);
+            try {
+                var error = await service.PayCashAsync(entry.Invoice.Id, entry.Sale, request, amount.Value, date.Value);
+                if (error != null) Toast.Error(error);
+                return error == null;
+            }
+            catch (Exception ex) { Logger.LogError(ex,"Cash settlement failed"); Toast.Error("وضعیت تسویه را بازخوانی کنید."); return false; }
+        }
+        var dialog = await Dialogs.ShowAsync<EditDialog>($"تسویه نقدی فاکتور {Persian.Digits(entry.Invoice.Code)}",
+            new DialogParameters<EditDialog> { { x => x.Body, form }, { x => x.OnSave, (Func<Task<bool>>)Save } });
+        if ((await dialog.Result) is { Canceled:false }) await Load();
+    }
+
+    private sealed record Entry(bool Sale, InvoiceReportQuery.Row Invoice)
+    {
+        public string Kind => Sale ? "فروش" : "خرید";
+        public string Link => $"m/finance/{(Sale ? "sales" : "purchase")}-invoices?source={Invoice.Id}";
+    }
+    private List<Entry> _rows = [];
+    private bool _authorized, _error, _busy, _sales, _purchases;
+    private string _kind = "", _status = "", _search = "";
+    private IEnumerable<WotalSearchOption<string>> Kinds => new[] {"", "فروش", "خرید"}
+        .Where(k => k == "" || (k == "فروش" ? _sales : _purchases)).Select(k => new WotalSearchOption<string>(k,k == "" ? "همه" : k));
+    private WotalSearchOption<string>[] States => [new("", "همه"), new("مانده بدون پوشش","بخش بدون چک"), new("در انتظار وصول یا پاس","بخش چکی")];
+    private IEnumerable<Entry> Visible => _rows.Where(e => (_kind == "" || e.Kind == _kind)
+        && (_status == "" || (_status == "مانده بدون پوشش" ? e.Invoice.Uncovered > 0 : e.Invoice.Pending > 0))
+        && Persian.Norm(e.Invoice.Code + " " + e.Invoice.Person).Contains(Persian.Norm(_search)));
+    protected override Task OnInitializedAsync() => Load();
+    private async Task Load()
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            _error = false;
+            _rows.Clear();
+            var user = (await Authentication.GetAuthenticationStateAsync()).User;
+            _authorized = InvoiceReportQuery.CanReadReport(user);
+            if (!_authorized) return;
+            ScopedServices.GetRequiredService<ICurrentContext>().CopyFrom(Current);
+            (_sales, _purchases) = await InvoiceReportQuery.Access(Authorization, user);
+            var query = new InvoiceReportQuery(ScopedServices.GetRequiredService<IWotalDb>(), Current);
+            var entries = new List<Entry>();
+            foreach (var sale in new[] { true, false })
+            {
+                if (!(sale ? _sales : _purchases)) continue;
+                var rows = await query.Open(sale).ToListAsync();
+                entries.AddRange(rows.Select(row => new Entry(sale, row)));
+            }
+            _rows = entries.OrderByDescending(e => e.Invoice.Date).ThenBy(e => e.Invoice.Code).ToList();
+        }
+        catch (Exception ex)
+        {
+            _error = true;
+            Logger.LogError(ex, "Invoice report unavailable");
+        }
+        finally { _busy = false; }
+    }
+}

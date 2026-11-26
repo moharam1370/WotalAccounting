@@ -1,0 +1,88 @@
+@typeparam TItem
+
+<MudPaper Class="glass-card pa-3 mb-3">
+    <WotalActionBar ShowAction="@ShowAdd" PrimaryLabel="جستجو">
+        <PrimaryFilter>
+            <MudTextField T="string" Value="_search" ValueChanged="SearchChanged"
+                          Immediate="true" Placeholder="جستجو در تمام ستون‌ها" aria-label="جستجو در تمام ستون‌ها"
+                          Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Clearable="true" />
+        </PrimaryFilter>
+        <ActionButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Add" aria-label="@AddLabel"
+                       OnClick="AddClicked">@AddLabel</MudButton>
+        </ActionButton>
+    </WotalActionBar>
+    @if (Toolbar is not null)
+    {
+        <div class="wt-actionbar-extra">@Toolbar</div>
+    }
+</MudPaper>
+
+<MudTable T="TItem" Class="wotal-grid" Items="FilteredItems" @bind-SelectedItem="_selected"
+          Hover="true" Striped="true" Dense="true" Breakpoint="Breakpoint.None"
+          RowsPerPage="@RowsPerPage">
+    <HeaderContent>
+        @foreach (var column in Columns)
+        {
+            <MudTh>
+                @if (column.SortBy is not null)
+                {
+                    <MudTableSortLabel T="TItem" SortBy="@column.SortBy">@column.Title</MudTableSortLabel>
+                }
+                else
+                {
+                    @column.Title
+                }
+            </MudTh>
+        }
+        @if (Actions is not null)
+        {
+            <MudTh Class="wt-actions-cell">عملیات</MudTh>
+        }
+    </HeaderContent>
+    <RowTemplate>
+        @foreach (var column in Columns)
+        {
+            <MudTd DataLabel="@column.Title">@column.Cell(context)</MudTd>
+        }
+        @if (Actions is not null)
+        {
+            <MudTd DataLabel="عملیات" Class="wt-actions-cell"><div class="wt-row-actions">@Actions(context)</div></MudTd>
+        }
+    </RowTemplate>
+    <NoRecordsContent>موردی پیدا نشد.</NoRecordsContent>
+    <PagerContent>
+        <MudTablePager RowsPerPageString="تعداد در صفحه"
+                       InfoFormat="{first_item}-{last_item} از {all_items}"
+                       PageSizeOptions="@(new int[] { 10, 20, 50 })" />
+    </PagerContent>
+</MudTable>
+
+@code {
+    [Parameter, EditorRequired] public IEnumerable<TItem> Items { get; set; } = Array.Empty<TItem>();
+    [Parameter, EditorRequired] public IReadOnlyList<WotalGridColumn<TItem>> Columns { get; set; } = Array.Empty<WotalGridColumn<TItem>>();
+    [Parameter] public Func<TItem, string>? SearchText { get; set; }
+    [Parameter] public RenderFragment<TItem>? Actions { get; set; }
+    [Parameter] public RenderFragment? Toolbar { get; set; }
+    [Parameter] public bool ShowAdd { get; set; } = true;
+    [Parameter] public string AddLabel { get; set; } = "جدید";
+    [Parameter] public EventCallback AddClicked { get; set; }
+    [Parameter] public int RowsPerPage { get; set; } = 10;
+    [Parameter] public EventCallback<TItem?> SelectedItemChanged { get; set; }
+
+    private string _search = string.Empty;
+    private TItem? _selected;
+
+    private IEnumerable<TItem> FilteredItems =>
+        string.IsNullOrWhiteSpace(_search) || SearchText is null
+            ? Items
+            : Items.Where(x => Persian.Norm(SearchText(x)).Contains(Persian.Norm(_search)));
+
+    private Task SearchChanged(string value)
+    {
+        _search = value ?? string.Empty;
+        return Task.CompletedTask;
+    }
+}

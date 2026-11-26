@@ -1,0 +1,414 @@
+.wt-login { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.wt-login-card { width: 100%; max-width: 380px; padding: 28px; border-radius: 16px; }
+.wt-login-card h2 { margin: 0 0 18px; }
+.wt-login-card label { display: block; margin: 12px 0 4px; font-size: .9rem; }
+.wt-input { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(128,128,128,.4); background: rgba(255,255,255,.6); font: inherit; }
+.wt-input.ltr { direction: ltr; text-align: left; }
+.wt-btn { width: 100%; margin-top: 18px; padding: 11px; border: 0; border-radius: 10px; background: #5f368d; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.wt-error { margin-top: 10px; color: #c62828; font-size: .9rem; }
+
+/* اعلان‌های اختصاصی Wotal — مستقل از Snackbar کتابخانه MudBlazor */
+.wt-toasts {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    bottom: auto;
+    left: auto;
+    z-index: 1600;
+    width: min(410px, calc(100vw - 24px));
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    pointer-events: none;
+    direction: rtl;
+}
+.wt-toast {
+    --wt-bg: #1c5fa6;
+    --wt-edge: #123d6d;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    gap: 11px;
+    align-items: flex-start;
+    background: var(--wt-bg);
+    color: #fff;
+    border: 1px solid rgba(255,255,255,.28);
+    border-right: 4px solid var(--wt-edge);
+    border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.18);
+    padding: 14px 14px 17px 12px;
+    pointer-events: auto;
+    text-align: right;
+    animation: wt-toast-enter .2s ease-out both;
+}
+.wt-toast--success { --wt-bg: #147a50; --wt-edge: #075635; }
+.wt-toast--warning { --wt-bg: #b42437; --wt-edge: #851526; }
+.wt-toast--error { --wt-bg: #b42437; --wt-edge: #851526; }
+.wt-toast--info { --wt-bg: #1c5fa6; --wt-edge: #123d6d; }
+.wt-toast__symbol {
+    flex: 0 0 29px;
+    height: 29px;
+    border-radius: 50%;
+    display: inline-grid;
+    place-items: center;
+    background: rgba(255,255,255,.18);
+    color: #fff;
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1;
+}
+.wt-toast__content { flex: 1 1 auto; min-width: 0; }
+.wt-toast__title { margin: 0 0 5px; font-weight: 750; font-size: .96rem; }
+.wt-toast__message {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    line-height: 1.85;
+    font-size: .88rem;
+}
+.wt-toast__close {
+    flex: 0 0 26px;
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: .8;
+    padding: 0 3px;
+}
+.wt-toast__close:hover { opacity: 1; }
+.wt-toast__close:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.wt-toast__progress {
+    position: absolute;
+    height: 3px;
+    width: 100%;
+    right: 0;
+    bottom: 0;
+    background: rgba(255,255,255,.88);
+    transform-origin: right center;
+    animation: wt-toast-countdown var(--wt-duration, 3500ms) linear forwards;
+}
+@keyframes wt-toast-enter {
+    from { opacity: 0; transform: translateY(7px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+@keyframes wt-toast-countdown {
+    from { transform: scaleX(1); }
+    to { transform: scaleX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .wt-toast, .wt-toast__progress { animation: none; }
+}
+
+/* Update 08 — اعلان‌ها در بالا سمت راست؛ فاصله مناسب روی نمایشگرهای کوچک */
+@media (max-width: 599.98px) {
+    .wt-toasts {
+        top: 12px;
+        right: 12px;
+        width: calc(100vw - 24px);
+    }
+}
+
+
+/* Update 19 — فرم ثبت سند: چیدمان فشرده در دسکتاپ، کارت‌های واضح در موبایل */
+.mud-dialog.wt-voucher-dialog { width: min(1100px, calc(100vw - 40px)); max-width: 1100px; }
+.wt-voucher-dialog .mud-dialog-content { padding: 10px 18px 6px; overflow-x: hidden; }
+.wt-voucher-dialog .mud-dialog-title { padding-block: 13px 8px; font-size: 1.05rem; font-weight: 800; }
+.wt-voucher-dialog .mud-dialog-actions { padding: 10px 18px 14px; }
+.wt-voucher-editor { width: 100%; max-width: 100%; min-width: 0; font-size: .87rem; }
+.wt-voucher-editor__meta { display: grid; grid-template-columns: 1.45fr 1fr 1fr 1.15fr auto; gap: 10px; align-items: center; }
+.wt-voucher-editor__field { min-width: 0; }
+.wt-voucher-editor__field > div { width: 100%; }
+.wt-voucher-editor__status { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 82px; }
+.wt-voucher-editor__description { margin: 10px 0 12px; }
+.wt-voucher-editor__line-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; }
+.wt-voucher-editor__lines { border: 1px solid rgba(117,149,179,.35); border-radius: 12px; overflow: hidden; }
+.wt-voucher-editor__line-head,
+.wt-voucher-editor__line { display: grid; grid-template-columns: minmax(145px,1.45fr) minmax(125px,1.15fr) minmax(125px,1.15fr) minmax(90px,.85fr) minmax(90px,.85fr) 40px; gap: 8px; align-items: center; }
+.wt-voucher-editor__line-head { padding: 8px 10px; background: rgba(67,135,187,.11); font-size: .80rem; font-weight: 750; }
+.wt-voucher-editor__line { padding: 5px 10px; border-top: 1px solid rgba(117,149,179,.20); }
+.wt-voucher-editor__line:nth-child(odd) { background: rgba(114,167,203,.045); }
+.wt-voucher-editor__cell { min-width: 0; }
+.wt-voucher-editor__cell > .mud-input-control { width: 100%; margin: 0; }
+.wt-voucher-editor__cell .mud-input-control { margin: 0; }
+.wt-voucher-editor__cell .mud-input-root { font-size: .82rem; }
+.wt-voucher-editor__amount input { direction: ltr; text-align: left; font-variant-numeric: tabular-nums; }
+.wt-voucher-editor__delete { display: flex; justify-content: center; align-items: center; }
+.wt-voucher-editor__mobile-label { display: none; }
+.wt-voucher-editor__totals { display: flex; gap: 20px; justify-content: space-between; align-items: center; margin-top: 12px; padding: 10px 14px; background: rgba(80,155,203,.12); border-radius: 10px; }
+.wt-voucher-editor__totals > div:not(.wt-voucher-editor__balance) { display: flex; gap: 7px; align-items: baseline; }
+.wt-voucher-editor__totals strong { font-size: .94rem; font-variant-numeric: tabular-nums; }
+.wt-voucher-editor__balance { border-radius: 20px; font-weight: 700; padding: 5px 12px; }
+.wt-voucher-editor__balance--ok { color: #116b47; background: rgba(39,174,96,.12); }
+.wt-voucher-editor__balance--error { color: #ad2635; background: rgba(214,56,70,.1); }
+.wt-voucher-editor__help { display: block; margin-top: 8px; }
+@media (max-width: 1050px) {
+  .wt-voucher-editor__meta { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .wt-voucher-editor__status { align-items: flex-start; }
+  .wt-voucher-editor__lines { overflow-x: auto; }
+  .wt-voucher-editor__line-head, .wt-voucher-editor__line { min-width: 830px; }
+}
+@media (max-width: 700px) {
+  .mud-dialog.wt-voucher-dialog { width: calc(100vw - 16px); max-width: none; max-height: calc(100dvh - 20px); }
+  .wt-voucher-dialog .mud-dialog-content { padding: 10px 12px; overflow-y: auto; }
+  .wt-voucher-editor__meta { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+  .wt-voucher-editor__line-head { display: none; }
+  .wt-voucher-editor__lines { display: flex; flex-direction: column; gap: 10px; border: 0; overflow: visible; }
+  .wt-voucher-editor__line { min-width: 0; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; padding: 12px; border: 1px solid rgba(117,149,179,.36); border-radius: 10px; }
+  .wt-voucher-editor__line .wt-voucher-editor__cell:nth-child(1),
+  .wt-voucher-editor__line .wt-voucher-editor__cell:nth-child(2),
+  .wt-voucher-editor__line .wt-voucher-editor__cell:nth-child(3) { grid-column: 1 / -1; }
+  .wt-voucher-editor__mobile-label { display: none; } /* خود کنترل‌ها label دارند */
+  .wt-voucher-editor__delete { grid-column: 1 / -1; justify-content: flex-end; }
+  .wt-voucher-editor__totals { flex-wrap: wrap; gap: 8px 12px; }
+}
+@media (max-width: 420px) {
+  .wt-voucher-editor__meta { grid-template-columns: 1fr; }
+  .wt-voucher-editor__totals { flex-direction: column; align-items: stretch; }
+}
+
+
+/* Wotal 20.5 — Unified action strip.
+   We deliberately render toolbar captions OUTSIDE the MudBlazor input.
+   This eliminates the floating-label offset / helper-strip discrepancy in
+   dense outlined MudSelect and MudTextField across Firefox and mobile.
+   The button and the visible input frame share an exact physical height. */
+.wt-actionbar {
+    --wt-control-h: 44px;
+    --wt-caption-h: 19px;
+    direction: rtl;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-items: end;
+    column-gap: 12px;
+    row-gap: 10px;
+    min-width: 0;
+    width: 100%;
+}
+.wt-actionbar--two {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) max-content;
+}
+.wt-actionbar--no-action { grid-template-columns: minmax(0, 1fr); }
+.wt-actionbar__field {
+    display: grid;
+    grid-template-rows: var(--wt-caption-h) var(--wt-control-h);
+    gap: 4px;
+    min-width: 0;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+}
+.wt-actionbar__caption {
+    height: var(--wt-caption-h);
+    line-height: var(--wt-caption-h);
+    font-size: .77rem;
+    font-weight: 600;
+    color: var(--mud-palette-text-secondary);
+    text-align: right;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.wt-actionbar__control,
+.wt-actionbar__action {
+    height: var(--wt-control-h);
+    min-height: var(--wt-control-h);
+    min-width: 0;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+/* MudSelect 9.13 wraps its MudInputControl in .mud-select; selector must
+   reach that nested control as well as direct MudTextField controls.
+   Its Margin.Dense adds 4px on top/bottom until we explicitly reset it. */
+.wt-actionbar__control > .mud-select {
+    width: 100% !important;
+    height: var(--wt-control-h) !important;
+    margin: 0 !important;
+}
+.wt-actionbar__control .mud-input-control {
+    width: 100% !important;
+    max-width: none !important;
+    height: var(--wt-control-h) !important;
+    min-height: var(--wt-control-h) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: block !important;
+}
+.wt-actionbar__control .mud-input-control-input-container {
+    height: var(--wt-control-h) !important;
+    min-height: var(--wt-control-h) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+.wt-actionbar__control .mud-input {
+    height: var(--wt-control-h) !important;
+    min-height: var(--wt-control-h) !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+}
+/* Only the toolbar is compact.  Form validation helper text elsewhere
+   remains visible and untouched. */
+.wt-actionbar__control .mud-input-control-helper-container {
+    display: none !important;
+}
+.wt-actionbar__action {
+    display: flex;
+    align-items: stretch;
+}
+.wt-actionbar__action > .mud-button-root {
+    height: var(--wt-control-h) !important;
+    min-height: var(--wt-control-h) !important;
+    width: auto;
+    flex: 0 0 auto;
+    margin: 0 !important;
+    padding-block: 0 !important;
+    box-sizing: border-box !important;
+}
+.wt-actionbar-extra { margin-top: 12px; }
+@media (max-width: 599.98px) {
+    .wt-actionbar,
+    .wt-actionbar--two {
+        grid-template-columns: minmax(0, 1fr) var(--wt-control-h);
+        column-gap: 8px;
+        row-gap: 8px;
+    }
+    .wt-actionbar__action > .mud-button-root {
+        width: var(--wt-control-h) !important;
+        min-width: var(--wt-control-h) !important;
+        max-width: var(--wt-control-h) !important;
+        padding: 0 !important;
+        justify-content: center !important;
+    }
+    .wt-actionbar__action .mud-button-label { font-size: 0 !important; }
+    .wt-actionbar__action .mud-button-icon-start { margin: 0 !important; }
+    .wt-actionbar--two .wt-actionbar__primary {
+        grid-column: 1 / -1;
+        grid-row: 1;
+    }
+    .wt-actionbar--two .wt-actionbar__secondary {
+        grid-column: 1;
+        grid-row: 2;
+    }
+    .wt-actionbar--two .wt-actionbar__action {
+        grid-column: 2;
+        grid-row: 2;
+    }
+    .wt-actionbar--no-action { grid-template-columns: minmax(0,1fr); }
+}
+
+/* Persons dialog: desktop stays compact, but mobile uses the viewport width.
+   Only this dialog is resized; other dialogs keep their approved sizing. */
+.mud-dialog.wt-person-dialog {
+    width: min(680px, calc(100vw - 32px));
+    max-width: 680px !important;
+    max-height: min(88dvh, 830px);
+}
+.wt-person-dialog .mud-dialog-title { padding: 12px 18px 8px; }
+.wt-person-dialog .mud-dialog-content { padding: 8px 16px 6px; overflow-y: auto; overflow-x: hidden; }
+.wt-person-dialog .mud-dialog-actions { padding: 8px 14px 12px; }
+.wt-person-form .mud-grid-item { min-width: 0; }
+.wt-person-role { margin: 0; }
+.wt-person-role__checks {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 16px;
+}
+@media (max-width: 599.98px) {
+    .mud-dialog.wt-person-dialog {
+        width: calc(100vw - 16px);
+        max-width: none !important;
+        max-height: calc(100dvh - 16px);
+        margin: 8px;
+    }
+    .wt-person-dialog .mud-dialog-title { padding: 10px 12px 6px; }
+    .wt-person-dialog .mud-dialog-content { padding: 6px 12px; }
+    .wt-person-dialog .mud-dialog-actions { padding: 8px 10px; }
+    .wt-person-role__checks { gap: 0 8px; }
+}
+
+.wt-stock-dialog .mud-dialog-title {
+    padding: 14px 18px 8px;
+    font-size: 1.05rem;
+    font-weight: 800;
+}
+.wt-stock-dialog .mud-dialog-content { padding: 14px 18px 8px; overflow-x: hidden; }
+.wt-stock-dialog .mud-dialog-actions { gap: 8px; padding: 8px 18px 12px; }
+.wt-stock-dialog__grid,
+.wt-stock-dialog__identity {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    align-items: start;
+}
+.wt-stock-dialog__grid > *,
+.wt-stock-dialog__line > * { min-width: 0; }
+.wt-stock-dialog__full { grid-column: 1 / -1; }
+.wt-stock-dialog__identity {
+    margin: 0 0 16px;
+    padding: 10px 12px;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 10px;
+    background: var(--mud-palette-action-default-hover);
+}
+.wt-stock-dialog__identity dt { color: var(--mud-palette-text-secondary); font-size: .75rem; }
+.wt-stock-dialog__identity dd { margin: 3px 0 0; overflow-wrap: anywhere; font-weight: 650; }
+.wt-stock-dialog__identity dd span { font-size: .78rem; font-weight: normal; }
+.wt-stock-dialog__line-toolbar,
+.wt-stock-dialog__total {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+}
+.wt-stock-dialog__line-toolbar { margin: 12px 0 4px; }
+.wt-stock-dialog__lines {
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 10px;
+}
+.wt-stock-dialog__line {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, .7fr) minmax(0, 1fr);
+    gap: 8px;
+    align-items: start;
+    padding: 10px;
+}
+.wt-stock-dialog__line--removable { grid-template-columns: minmax(0, 1.55fr) minmax(0, .7fr) minmax(0, 1fr) 42px; }
+.wt-stock-dialog__line + .wt-stock-dialog__line { border-top: 1px solid var(--mud-palette-lines-default); }
+.wt-stock-dialog__amounts { display: contents; }
+.wt-stock-dialog__remove { display: grid; place-items: center; min-height: 44px; }
+.wt-stock-dialog .mud-input-control { margin-top: 0; margin-bottom: 0; }
+.wt-stock-dialog .mud-input-outlined .mud-input-root { min-height: 42px; box-sizing: border-box; }
+.wt-stock-dialog .mud-input-label { max-width: 92%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wt-stock-dialog__total {
+    margin-top: 12px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: var(--mud-palette-action-default-hover);
+    font-size: .82rem;
+}
+.wt-stock-dialog__total strong { overflow-wrap: anywhere; text-align: end; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+    .wt-stock-dialog .mud-dialog-title { padding-inline: 12px; }
+    .wt-stock-dialog .mud-dialog-content { padding-inline: 12px; }
+    .wt-stock-dialog .mud-dialog-actions { padding-inline: 12px; }
+    .wt-stock-dialog .mud-dialog-actions > .mud-button-root { flex: 1 1 0; min-height: 44px; }
+    .wt-stock-dialog__grid { gap: 10px 8px; }
+    .wt-stock-dialog__grid--receipt { grid-template-columns: minmax(0, 1fr); }
+    .wt-stock-dialog__line,
+    .wt-stock-dialog__line--removable { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .wt-stock-dialog__item { grid-column: 1 / -1; }
+    .wt-stock-dialog__line--removable { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 42px; }
+    .wt-stock-dialog__line--removable .wt-stock-dialog__item { grid-column: 1 / 3; grid-row: 1; }
+    .wt-stock-dialog__line--removable .wt-stock-dialog__amounts { display: grid; grid-column: 1 / -1; grid-row: 2; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .wt-stock-dialog__remove { grid-column: 3; grid-row: 1; }
+}
+
+@media (min-width: 600px) {
+    .wt-stock-movement-toolbar .wt-actionbar--two.wt-actionbar--no-action {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+}

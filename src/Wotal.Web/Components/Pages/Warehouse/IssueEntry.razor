@@ -1,0 +1,8 @@
+@page "/m/warehouse/issues"
+@attribute [Authorize(Policy = "warehouse.issues")]
+<PageTitle>حواله خروج | ووتال</PageTitle>
+
+
+<MudTabs><MudTabPanel Text="حواله‌های خروج"><StockMovementView Mode="Issue" SourceId="Source" /></MudTabPanel>
+    <MudTabPanel Text="فروش در انتظار تحویل"><SaleDispatch /></MudTabPanel></MudTabs>
+@code { [SupplyParameterFromQuery] public Guid? Source { get; set; } }

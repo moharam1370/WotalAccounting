@@ -1,0 +1,2 @@
+/* Update 22: styles restricted to the new reminder page. Existing Wotal UI untouched. */
+.wt-reminder-days input { text-align: center !important; font-variant-numeric: tabular-nums; }

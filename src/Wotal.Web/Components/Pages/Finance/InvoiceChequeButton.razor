@@ -1,0 +1,17 @@
+@inject IDialogService Dialogs
+
+<MudButton Size="Size.Small" Color="Color.Primary" OnClick="Open">@(FromLedger ? "فاکتورهای مرتبط" : Sale ? "چک‌های دریافتی" : "چک‌های پرداختی")</MudButton>
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [Parameter] public bool Sale { get; set; }
+    [Parameter] public bool FromLedger { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+    private async Task Open()
+    {
+        var dialog = await Dialogs.ShowAsync<InvoiceChequeDialog>(FromLedger ? "فاکتورهای مرتبط در سال مالی انتخابی" : "چک‌های فاکتور",
+            new DialogParameters<InvoiceChequeDialog> { { x => x.Id, Id }, { x => x.Sale, Sale }, { x => x.FromLedger, FromLedger } },
+            new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Medium });
+        await dialog.Result;
+        await Changed.InvokeAsync();
+    }
+}

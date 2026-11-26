@@ -1,0 +1,194 @@
+@page "/m/finance/counterparties"
+@attribute [Authorize(Roles = "Admin")]
+@inject ICurrentContext WorkContext
+@inject CounterpartyDirectoryService Directory
+@inject IDialogService Dialogs
+@inject WotalToastService Toast
+<PageTitle>طرف‌حساب‌ها | ووتال</PageTitle>
+
+
+<MudText Typo="Typo.h5" Class="mb-3">طرف‌حساب‌های شرکت</MudText>
+<MudText Typo="Typo.body2" Class="mb-3">
+    شخص فقط یک‌بار در بانک مرکزی ثبت می‌شود؛ نقش مشتری و تأمین‌کننده برای هر شرکت مستقل است.
+    این صفحه هنوز مانده حساب یا گردش مالی محاسبه نمی‌کند.
+</MudText>
+
+<MudPaper Class="glass-card pa-3 mb-3">
+    <MudGrid Spacing="2" Class="wt-toolbar">
+        <MudItem xs="12" sm="6" md="4">
+            <WotalSearchCombo TValue="PersonRoles" Items="@CounterpartyRoleOptions" @bind-Value="_roleFilter"
+                                  Label="فیلتر نوع طرف‌حساب" />
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (_companyId is null)
+{
+    <MudAlert Severity="Severity.Info" Class="mb-3">
+        ابتدا در «تنظیمات سیستم ← مدیریت ← شرکت‌ها» یک شرکت تعریف کنید.
+    </MudAlert>
+}
+else
+{
+    <WotalDataGrid TItem="CounterpartyDirectoryService.CounterpartyRow"
+                   Items="VisibleRows" Columns="_columns" SearchText="SearchText"
+                   Actions="@RowActions" AddLabel="افزودن طرف‌حساب"
+                   AddClicked="@(() => Edit(null))" />
+}
+
+<MudText Typo="Typo.caption" Class="mt-3">
+    برای ایجاد شخص جدید یا اصلاح مشخصات هویتی، از «تنظیمات سیستم ← مدیریت ← اشخاص» استفاده کنید.
+</MudText>
+
+@code {
+    private static readonly WotalSearchOption<PersonRoles>[] CounterpartyRoleOptions =
+    [
+        new(PersonRoles.None, "همه طرف‌حساب‌ها"),
+        new(PersonRoles.Customer, "فقط مشتریان"),
+        new(PersonRoles.Supplier, "فقط تأمین‌کنندگان")
+    ];
+
+    private IEnumerable<WotalSearchOption<Guid?>> CounterpartyPersonOptions =>
+        _persons.Select(p => new WotalSearchOption<Guid?>((Guid?)p.Id, $"{p.Code} - {p.Name}"));
+
+    private List<CounterpartyDirectoryService.CounterpartyRow> _rows = new();
+    private List<CounterpartyDirectoryService.PersonOption> _persons = new();
+    private Guid? _companyId => WorkContext.CompanyId;
+    private PersonRoles _roleFilter = PersonRoles.None;
+
+    private CounterpartyDirectoryService.CounterpartyRow? _editing;
+    private Guid? _formPersonId;
+    private bool _isCustomer;
+    private bool _isSupplier;
+
+    private readonly IReadOnlyList<WotalGridColumn<CounterpartyDirectoryService.CounterpartyRow>> _columns =
+        new List<WotalGridColumn<CounterpartyDirectoryService.CounterpartyRow>>
+        {
+            new() { Title = "کد شخص", SortBy = x => x.Code,
+                Cell = x => b => b.AddContent(0, x.Code) },
+            new() { Title = "نام", SortBy = x => x.Name,
+                Cell = x => b => b.AddContent(0, x.Name) },
+            new() { Title = "نوع شخص", SortBy = x => x.Kind,
+                Cell = x => b => b.AddContent(0, x.Kind == PersonKind.Legal ? "حقوقی" : "حقیقی") },
+            new() { Title = "شناسه هویتی", SortBy = x => x.NationalId ?? "",
+                Cell = x => b => b.AddContent(0, x.NationalId ?? "—") },
+            new() { Title = "موبایل", SortBy = x => x.Mobile ?? "",
+                Cell = x => b => b.AddContent(0, x.Mobile ?? "—") },
+            new() { Title = "نقش در این شرکت", SortBy = x => (int)x.Roles,
+                Cell = x => b => b.AddContent(0, TradingRoleTitle(x.Roles)) }
+        };
+
+    private IEnumerable<CounterpartyDirectoryService.CounterpartyRow> VisibleRows =>
+        _roleFilter == PersonRoles.None
+            ? _rows
+            : _rows.Where(x => x.Roles.HasFlag(_roleFilter));
+
+    private static string TradingRoleTitle(PersonRoles roles) =>
+        PersonDirectoryService.RolesTitle(roles & (PersonRoles.Customer | PersonRoles.Supplier));
+
+    private static string SearchText(CounterpartyDirectoryService.CounterpartyRow row) =>
+        $"{row.Code} {row.Name} {row.NationalId} {row.Mobile} {TradingRoleTitle(row.Roles)}";
+
+    private RenderFragment<CounterpartyDirectoryService.CounterpartyRow> RowActions => row =>
+        @<div class="d-flex align-center flex-nowrap" style="gap:4px; white-space:nowrap;">
+            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Edit"
+                       OnClick="@(() => Edit(row))">ویرایش نقش</MudButton>
+            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
+                       StartIcon="@Icons.Material.Filled.Delete"
+                       OnClick="@(() => Unlink(row))">قطع نقش مالی</MudButton>
+        </div>;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _persons = await Directory.PersonsAsync();
+        await LoadRows();
+    }
+
+
+    private async Task LoadRows() => _rows = _companyId is Guid id
+        ? await Directory.ListAsync(id)
+        : new();
+
+    private RenderFragment Form() => @<MudGrid Spacing="2">
+        @if (_editing is null)
+        {
+            <MudItem xs="12">
+                <WotalSearchCombo TValue="Guid?" Items="@CounterpartyPersonOptions" @bind-Value="_formPersonId"
+                                      Label="انتخاب از بانک مرکزی اشخاص" Required="true"
+                                      RequiredError="انتخاب شخص الزامی است" />
+            </MudItem>
+        }
+        else
+        {
+            <MudItem xs="12">
+                <MudText Typo="Typo.subtitle1">@_editing.Code - @_editing.Name</MudText>
+            </MudItem>
+        }
+        <MudItem xs="12" sm="6">
+            <MudCheckBox T="bool" @bind-Value="_isCustomer" Label="مشتری" Color="Color.Primary" />
+        </MudItem>
+        <MudItem xs="12" sm="6">
+            <MudCheckBox T="bool" @bind-Value="_isSupplier" Label="تأمین‌کننده" Color="Color.Primary" />
+        </MudItem>
+        <MudItem xs="12">
+            <MudAlert Severity="Severity.Info">
+                این نقش‌ها فقط برای شرکت انتخاب‌شده تغییر می‌کنند؛ نقش پرسنلی و اطلاعات شخص در شرکت‌های دیگر دست‌نخورده می‌مانند.
+            </MudAlert>
+        </MudItem>
+    </MudGrid>;
+
+    private async Task Edit(CounterpartyDirectoryService.CounterpartyRow? row)
+    {
+        if (_companyId is not Guid companyId) return;
+        _editing = row;
+        _formPersonId = row?.PersonId;
+        _isCustomer = row?.Roles.HasFlag(PersonRoles.Customer) ?? false;
+        _isSupplier = row?.Roles.HasFlag(PersonRoles.Supplier) ?? false;
+        _persons = await Directory.PersonsAsync();
+
+        Func<Task<bool>> save = async () =>
+        {
+            if (_formPersonId is not Guid personId)
+            {
+                Toast.Error("ابتدا یک شخص از بانک مرکزی انتخاب کنید.");
+                return false;
+            }
+            var roles = (_isCustomer ? PersonRoles.Customer : PersonRoles.None) |
+                        (_isSupplier ? PersonRoles.Supplier : PersonRoles.None);
+            if (roles == PersonRoles.None)
+            {
+                Toast.Warning("انتخاب نقش الزامی است", "برای ثبت حداقل یک نقش انتخاب کنید. برای قطع ارتباط از دکمه «قطع نقش مالی» استفاده کنید.");
+                return false;
+            }
+            var error = await Directory.SaveTradingRolesAsync(companyId, personId, roles);
+            if (error is null) return true;
+            Toast.Error(error);
+            return false;
+        };
+        var dialog = await Dialogs.ShowAsync<EditDialog>(row is null ? "افزودن طرف‌حساب" : "ویرایش نقش‌های مالی",
+            new DialogParameters<EditDialog> { { x => x.Body, Form() }, { x => x.OnSave, save } },
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        if ((await dialog.Result) is { Canceled: false })
+        {
+            await LoadRows();
+            Toast.Success("نقش‌های طرف‌حساب برای شرکت ذخیره شد.");
+        }
+    }
+
+    private async Task Unlink(CounterpartyDirectoryService.CounterpartyRow row)
+    {
+        if (_companyId is not Guid companyId) return;
+        var yes = await Dialogs.ShowMessageBoxAsync("قطع نقش مالی طرف‌حساب",
+            $"نقش مشتری و تأمین‌کننده «{row.Name}» فقط در این شرکت حذف شود؟ شخص از بانک مرکزی حذف نخواهد شد.",
+            yesText: "قطع ارتباط", cancelText: "انصراف");
+        if (yes != true) return;
+        var error = await Directory.SaveTradingRolesAsync(companyId, row.PersonId, PersonRoles.None);
+        if (error is not null) Toast.Error(error);
+        else
+        {
+            await LoadRows();
+            Toast.Success("نقش‌های مالی شخص در این شرکت برداشته شد.");
+        }
+    }
+}

@@ -1,0 +1,67 @@
+@page "/workspace"
+@attribute [ExcludeFromInteractiveRouting]
+@attribute [Authorize]
+@layout LoginLayout
+@inject AuthenticationStateProvider Auth
+@inject Wotal.Web.Services.WorkspaceAccess Access
+@inject NavigationManager Navigation
+
+<PageTitle>انتخاب شرکت و سال مالی</PageTitle>
+<div class="wt-login">
+    <div class="glass-card wt-login-card">
+        <h2>انتخاب شرکت و سال مالی</h2>
+        @if (Options.Count == 0)
+        {
+            <p>شرکت و سال مالی قابل دسترسی برای این کاربر وجود ندارد.</p>
+        }
+        else
+        {
+            <EditForm Model="Input!" FormName="workspace" OnValidSubmit="Open" method="post">
+                <label for="workspace-year">شرکت و سال مالی</label>
+                <InputSelect id="workspace-year" class="wt-input" @bind-Value="Input!.YearId">
+                    <option value="@Guid.Empty">انتخاب کنید</option>
+                    @foreach (var option in Options)
+                    {
+                        <option value="@option.YearId">@option.Company — @option.Year @(option.IsClosed ? " (بسته)" : "")</option>
+                    }
+                </InputSelect>
+                @if (_error is not null) { <div class="wt-error">@_error</div> }
+                <button class="wt-btn" type="submit">ورود به فضای کاری</button>
+            </EditForm>
+        }
+        @if (_admin)
+        {
+            <p><a href="/m/platform/companies">مدیریت شرکت‌ها</a> | <a href="/m/platform/fiscal-years">مدیریت سال‌های مالی</a></p>
+        }
+        <p><a href="/logout">خروج</a></p>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromForm(FormName = "workspace")] private WorkspaceInput? Input { get; set; }
+    private List<Wotal.Web.Services.WorkspaceOption> Options = [];
+    private bool _admin;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await Auth.GetAuthenticationStateAsync()).User;
+        _admin = user.IsInRole("Admin");
+        Options = await Access.ListAsync(user);
+        Input ??= new() { YearId = Options.Count == 1 ? Options[0].YearId : Guid.Empty };
+    }
+
+    private async Task Open()
+    {
+        var user = (await Auth.GetAuthenticationStateAsync()).User;
+        var choice = (await Access.ListAsync(user, yearId: Input?.YearId ?? Guid.Empty)).SingleOrDefault();
+        if (choice is null)
+        {
+            _error = "یک شرکت و سال مالی مجاز انتخاب کنید.";
+            return;
+        }
+        Navigation.NavigateTo(choice.Url, forceLoad: true);
+    }
+
+    private sealed class WorkspaceInput { public Guid YearId { get; set; } }
+}

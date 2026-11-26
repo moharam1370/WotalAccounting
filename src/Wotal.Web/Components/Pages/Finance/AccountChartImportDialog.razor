@@ -1,0 +1,155 @@
+@using System.Text.Json
+@using Wotal.Finance.Services
+@inject ICurrentContext WorkContext
+@inject IServiceScopeFactory ScopeFactory
+@inject IJSRuntime JS
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            <MudText Typo="Typo.body2">فایل JSON کدینگ یا خروجی جدول حساب‌ها را برای شرکت فعال انتخاب کنید.</MudText>
+            <div>
+                <InputFile id="account-chart-import" OnChange="ReadFileAsync" accept=".json,application/json"
+                           aria-label="فایل JSON کدینگ" disabled="@_busy" />
+            </div>
+            <div class="d-flex flex-wrap">
+                <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Disabled="@_busy"
+                           StartIcon="@Icons.Material.Filled.Preview" OnClick="PreviewDefaultAsync">
+                    پیش‌نمایش الگوی پایه
+                </MudButton>
+                <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Disabled="@_busy"
+                           StartIcon="@Icons.Material.Filled.Download" OnClick="DownloadSampleAsync">
+                    دریافت فایل الگو
+                </MudButton>
+            </div>
+
+            @if (_sources.Count > 1)
+            {
+                <MudSelect T="int?" Label="شرکت مبدأ در فایل" Value="_sourceIndex" ValueChanged="SelectSourceAsync"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="@_busy">
+                    @for (var i = 0; i < _sources.Count; i++)
+                    {
+                        var index = i;
+                        <MudSelectItem T="int?" Value="@((int?)index)">@_sources[index].Label</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+            @if (_busy)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+            }
+            @if (_error is not null)
+            {
+                <MudAlert Severity="Severity.Error">@_error</MudAlert>
+            }
+            @if (_preview is { Error: null } result)
+            {
+                <MudAlert Severity="Severity.Info">
+                    @Persian.Num(result.Added) حساب تازه، @Persian.Num(result.Enriched) حساب برای تکمیل،
+                    @Persian.Num(result.Unchanged) حساب موجود و @Persian.Num(result.ChequeDefaultsAdded) الگوی تازهٔ چک.
+                </MudAlert>
+                <MudText Typo="Typo.caption">توضیح خالی و کاربردهای جاافتادهٔ حساب‌های همسان تکمیل می‌شوند.</MudText>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Disabled="@_busy" OnClick="() => Dialog.Cancel()">بستن</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!CanApply)" OnClick="ApplyAsync">ورود اطلاعات</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    private const long MaxFileBytes = 2 * 1024 * 1024;
+    private IReadOnlyList<AccountChartSource> _sources = [];
+    private int? _sourceIndex;
+    private Guid _destination;
+    private AccountChartImportResult? _preview;
+    private string? _error;
+    private bool _busy;
+
+    private bool CanApply => !_busy && _preview is { Error: null } result &&
+        result.Added + result.Enriched + result.ChequeDefaultsAdded > 0;
+
+    protected override void OnInitialized() => _destination = WorkContext.CompanyId ?? Guid.Empty;
+
+    private Task ReadFileAsync(InputFileChangeEventArgs args) =>
+        LoadSourceAsync(() => args.File.OpenReadStream(MaxFileBytes));
+
+    private Task PreviewDefaultAsync() => LoadSourceAsync(AccountChartFile.OpenDefault);
+
+    private async Task LoadSourceAsync(Func<Stream> openStream)
+    {
+        _sources = [];
+        _sourceIndex = null;
+        _preview = null;
+        _error = null;
+        _busy = true;
+        try
+        {
+            await using var stream = openStream();
+            _sources = await AccountChartFile.ReadAsync(stream);
+            if (_sources.Count == 1) await SelectSourceAsync(0);
+            if (_sources.Count == 0) _error = "فایل ردیف قابل ورود ندارد.";
+        }
+        catch (FormatException ex) { _error = ex.Message; }
+        catch (JsonException) { _error = "ساختار JSON فایل کدینگ معتبر نیست."; }
+        catch (IOException) { _error = "خواندن فایل انجام نشد. اندازهٔ مجاز فایل تا ۲ مگابایت است."; }
+        finally { _busy = false; }
+    }
+
+    private async Task SelectSourceAsync(int? index)
+    {
+        _sourceIndex = index;
+        _preview = null;
+        _error = null;
+        if (index is not int selected) return;
+        var source = _sources[selected];
+        if (source.Chart is null)
+        {
+            _error = source.Error;
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            _preview = await ImportAsync(source.Chart, apply: false);
+            _error = _preview.Error;
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task ApplyAsync()
+    {
+        if (!CanApply || _sourceIndex is not int selected || _sources[selected].Chart is not { } chart) return;
+        _busy = true;
+        try
+        {
+            var result = await ImportAsync(chart, apply: true);
+            _error = result.Error;
+            if (_error is null) Dialog.Close(DialogResult.Ok(true));
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task<AccountChartImportResult> ImportAsync(AccountChartFile chart, bool apply)
+    {
+        if (WorkContext.CompanyId != _destination)
+            return new(Error: "شرکت فعال تغییر کرده است. پنجرهٔ ورود کدینگ را دوباره باز کنید.");
+
+        await using var scope = ScopeFactory.CreateAsyncScope();
+        var scopedContext = scope.ServiceProvider.GetRequiredService<ICurrentContext>();
+        scopedContext.CopyFrom(WorkContext);
+        var catalog = scope.ServiceProvider.GetRequiredService<AccountCatalogService>();
+        return await catalog.ImportChartAsync(_destination, chart, apply);
+    }
+
+    private async Task DownloadSampleAsync()
+    {
+        await using var stream = AccountChartFile.OpenDefault();
+        using var reference = new DotNetStreamReference(stream, leaveOpen: true);
+        await JS.InvokeVoidAsync("downloadStream", "Wotal-Base-Chart.json", reference, "application/json");
+    }
+}

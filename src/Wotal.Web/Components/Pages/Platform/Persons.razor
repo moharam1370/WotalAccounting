@@ -1,0 +1,165 @@
+@page "/m/platform/persons"
+@attribute [Authorize(Roles = "Admin")]
+@inherits OwningComponentBase
+@inject ICurrentContext Current
+@inject IDialogService Dialogs
+@inject WotalToastService Toast
+<PageTitle>اشخاص | ووتال</PageTitle>
+
+
+<MudText Typo="Typo.h5" Class="mb-3">بانک مرکزی اشخاص</MudText>
+
+<WotalDataGrid TItem="PersonDirectoryRow" Items="_rows" Columns="_columns"
+               SearchText="SearchText" Actions="@RowActions"
+               AddLabel="شخص جدید" AddClicked="@(() => Edit(null))" />
+
+@code {
+    private Wotal.Finance.Services.AccountingVoucherService VoucherService => ScopedServices.GetRequiredService<Wotal.Finance.Services.AccountingVoucherService>();
+    private PersonDirectoryService Directory => ScopedServices.GetRequiredService<PersonDirectoryService>();
+    private static readonly WotalSearchOption<PersonKind>[] PersonKindOptions =
+    [
+        new(PersonKind.Natural, "حقیقی"),
+        new(PersonKind.Legal, "حقوقی")
+    ];
+
+    private List<PersonDirectoryRow> _rows = new();
+    private List<Company> _companies = new();
+    private Person _m = new();
+    private Dictionary<Guid, PersonRoles> _companyRoles = new();
+
+    private readonly IReadOnlyList<WotalGridColumn<PersonDirectoryRow>> _columns =
+        new List<WotalGridColumn<PersonDirectoryRow>>
+        {
+            new() { Title = "کد", SortBy = r => r.Person.Code,
+                Cell = r => b => b.AddContent(0, r.Person.Code) },
+            new() { Title = "نوع", SortBy = r => r.Person.Kind,
+                Cell = r => b => b.AddContent(0, KindText(r.Person)) },
+            new() { Title = "نام", SortBy = r => r.Person.Name,
+                Cell = r => b => b.AddContent(0, r.Person.Name) },
+            new() { Title = "شناسه هویتی", SortBy = r => r.Person.NationalCode ?? r.Person.LegalNationalId ?? "",
+                Cell = r => b => b.AddContent(0, r.Person.NationalCode ?? r.Person.LegalNationalId ?? "—") },
+            new() { Title = "موبایل", SortBy = r => r.Person.Mobile ?? "",
+                Cell = r => b => b.AddContent(0, r.Person.Mobile ?? "—") },
+            new() { Title = "نقش‌ها به تفکیک شرکت", SortBy = r => r.CompanyRoles,
+                Cell = r => b => b.AddContent(0, r.CompanyRoles) }
+        };
+
+    private static string SearchText(PersonDirectoryRow r) =>
+        $"{r.Person.Code} {r.Person.Name} {r.Person.NationalCode} {r.Person.LegalNationalId} " +
+        $"{r.Person.Mobile} {r.Person.Phone} {r.Person.RegistrationNumber} {r.CompanyRoles}";
+
+    private RenderFragment<PersonDirectoryRow> RowActions => r => @<div class="d-flex align-center flex-nowrap" style="gap:4px; white-space:nowrap;">
+        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Edit" OnClick="@(() => Edit(r.Person))">ویرایش</MudButton>
+        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
+                   StartIcon="@Icons.Material.Filled.Delete" OnClick="@(() => Remove(r.Person))">حذف</MudButton>
+    </div>;
+
+    protected override async Task OnInitializedAsync()
+    {
+        ScopedServices.GetRequiredService<ICurrentContext>().UserName = Current.UserName;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        _companies = await Directory.CompaniesAsync();
+        _rows = await Directory.ListAsync();
+    }
+
+    private static string KindText(Person p) => p.Kind == PersonKind.Legal ? "حقوقی" : "حقیقی";
+
+    private bool HasCompanyRole(Guid companyId, PersonRoles role) =>
+        _companyRoles.GetValueOrDefault(companyId).HasFlag(role);
+
+    private void SetCompanyRole(Guid companyId, PersonRoles role, bool enabled)
+    {
+        var current = _companyRoles.GetValueOrDefault(companyId);
+        _companyRoles[companyId] = enabled ? current | role : current & ~role;
+    }
+
+    private RenderFragment Form() => @<MudGrid Spacing="1" Class="wt-person-form">
+        <MudItem xs="12" sm="4"><MudTextField @bind-Value="_m.Code" Label="کد یکتا (خالی = خودکار)" HelperText="فقط عدد؛ در صورت خالی‌بودن، کد بعدی در زمان ذخیره تخصیص می‌یابد" Margin="Margin.Dense" Variant="Variant.Outlined" /></MudItem>
+        <MudItem xs="12" sm="4">
+            <WotalSearchCombo TValue="PersonKind" Items="@PersonKindOptions" @bind-Value="_m.Kind"
+                                  Label="نوع شخص" />
+        </MudItem>
+        <MudItem xs="12" sm="4"><MudTextField @bind-Value="_m.Name" Label="نام شخص / شرکت" Required="true" RequiredError="نام الزامی است" Margin="Margin.Dense" Variant="Variant.Outlined" /></MudItem>
+        @if (_m.Kind == PersonKind.Natural)
+        {
+            <MudItem xs="12" sm="6"><MudTextField @bind-Value="_m.NationalCode" Label="کد ملی (۱۰ رقم، اختیاری)" Margin="Margin.Dense" Variant="Variant.Outlined" /></MudItem>
+        }
+        else
+        {
+            <MudItem xs="12" sm="6"><MudTextField @bind-Value="_m.LegalNationalId" Label="شناسه ملی (۱۱ رقم، اختیاری)" Margin="Margin.Dense" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" sm="6"><MudTextField @bind-Value="_m.RegistrationNumber" Label="شماره ثبت" Margin="Margin.Dense" Variant="Variant.Outlined" /></MudItem>
+        }
+        <MudItem xs="12" sm="6"><MudTextField @bind-Value="_m.Mobile" Label="موبایل" Margin="Margin.Dense" Variant="Variant.Outlined" /></MudItem>
+        <MudItem xs="12" sm="6"><MudTextField @bind-Value="_m.Phone" Label="تلفن" Margin="Margin.Dense" Variant="Variant.Outlined" /></MudItem>
+        <MudItem xs="12" sm="6"><MudTextField @bind-Value="_m.Email" Label="ایمیل" Margin="Margin.Dense" Variant="Variant.Outlined" /></MudItem>
+        <MudItem xs="12"><MudTextField @bind-Value="_m.Address" Label="آدرس" Lines="2" Margin="Margin.Dense" Variant="Variant.Outlined" /></MudItem>
+
+        <MudItem xs="12">
+            <MudDivider Class="my-2" />
+            <MudText Typo="Typo.subtitle1">نقش‌های تجاری در هر شرکت</MudText>
+            <MudText Typo="Typo.caption">مشخصات شخص در Wotal مشترک است؛ انتخاب نقش در هر شرکت مستقل است.</MudText>
+        </MudItem>
+        @if (_companies.Count == 0)
+        {
+            <MudItem xs="12"><MudAlert Severity="Severity.Info">هنوز شرکتی تعریف نشده است. شخص بدون نقش شرکتی ذخیره می‌شود.</MudAlert></MudItem>
+        }
+        @foreach (var company in _companies)
+        {
+            <MudItem xs="12">
+                <MudPaper Class="wt-person-role pa-2" Outlined="true">
+                    <MudText Typo="Typo.subtitle2">@company.Code — @company.Name</MudText>
+                    <div class="wt-person-role__checks">
+                        <MudCheckBox T="bool" Value="@HasCompanyRole(company.Id, PersonRoles.Customer)"
+                                     ValueChanged="@(v => SetCompanyRole(company.Id, PersonRoles.Customer, v))" Label="مشتری" />
+                        <MudCheckBox T="bool" Value="@HasCompanyRole(company.Id, PersonRoles.Supplier)"
+                                     ValueChanged="@(v => SetCompanyRole(company.Id, PersonRoles.Supplier, v))" Label="تأمین‌کننده" />
+                        <MudCheckBox T="bool" Value="@HasCompanyRole(company.Id, PersonRoles.Employee)"
+                                     ValueChanged="@(v => SetCompanyRole(company.Id, PersonRoles.Employee, v))" Label="پرسنل" />
+                    </div>
+                </MudPaper>
+            </MudItem>
+        }
+    </MudGrid>;
+
+    private async Task Edit(Person? p)
+    {
+        _m = p is null ? new Person() : (Person)p.ShallowCopy();
+        _companyRoles = p is null ? new() : await Directory.CompanyRolesAsync(p.Id);
+        Func<Task<bool>> save = async () =>
+        {
+            var error = await Directory.SaveAsync(_m, p is null, _companyRoles);
+            if (error is null) return true;
+            Toast.Error(error);
+            return false;
+        };
+        var dialog = await Dialogs.ShowAsync<EditDialog>(p is null ? "شخص جدید" : "ویرایش شخص",
+            new DialogParameters<EditDialog> { { x => x.Body, Form() }, { x => x.OnSave, save },
+                { x => x.DialogClass, "wt-person-dialog" } },
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        if ((await dialog.Result) is { Canceled: false })
+        {
+            await Load();
+            Toast.Success("اطلاعات شخص و نقش‌های شرکتی ذخیره شد.");
+        }
+    }
+
+    private async Task Remove(Person p)
+    {
+        if (await Dialogs.ShowMessageBoxAsync("حذف شخص",
+            $"«{p.Name}» از بانک اشخاص حذف شود؟", yesText: "حذف", cancelText: "انصراف") != true)
+            return;
+        if (await VoucherService.HasPersonUsageAsync(p.Id))
+        {
+            Toast.Error("این شخص در سند حسابداری استفاده شده است و قابل حذف نیست.");
+            return;
+        }
+        var error = await Directory.DeleteAsync(p.Id);
+        if (error is null) { await Load(); Toast.Success("شخص حذف شد."); }
+        else Toast.Error(error);
+    }
+}

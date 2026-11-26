@@ -1,0 +1,64 @@
+@using Wotal.Warehouse.Domain
+@using Wotal.Warehouse.Services
+@typeparam TDefinition where TDefinition : Entity, IWarehouseDefinition, new()
+@inherits OwningComponentBase
+@inject ICurrentContext CurrentContext
+@inject IDialogService Dialogs
+@inject WotalToastService Toast
+
+<div class="d-flex align-center">
+    <WotalSearchCombo TValue="Guid" Items="Options" Value="Value" ValueChanged="ValueChanged"
+                      Label="@Title" Required="true" Disabled="_busy" />
+    <MudIconButton Icon="@Icons.Material.Filled.Add" aria-label="@($"افزودن {Title}")"
+                   Disabled="_busy" OnClick="Add" />
+</div>
+
+@code {
+    [Parameter] public Guid CompanyId { get; set; }
+    [Parameter] public Guid Value { get; set; }
+    [Parameter] public EventCallback<Guid> ValueChanged { get; set; }
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+
+    private WarehouseCatalogService Catalog => ScopedServices.GetRequiredService<WarehouseCatalogService>();
+    private List<TDefinition> _rows = [];
+    private bool _busy = true;
+
+    private IEnumerable<WotalSearchOption<Guid>> Options =>
+        _rows.Where(x => x.IsActive || x.Id == Value)
+            .Select(x => new WotalSearchOption<Guid>(x.Id, x.IsActive ? x.Name : $"{x.Name} (غیرفعال)"));
+
+    protected override async Task OnInitializedAsync()
+    {
+        ScopedServices.GetRequiredService<ICurrentContext>().CopyFrom(CurrentContext);
+        _rows = await Catalog.ListAsync<TDefinition>(CompanyId);
+        _busy = false;
+    }
+
+    private async Task Add()
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            var input = new TDefinition { CompanyId = CompanyId };
+            Func<Task<bool>> save = async () =>
+            {
+                ScopedServices.GetRequiredService<ICurrentContext>().CopyFrom(CurrentContext);
+                var error = await Catalog.SaveAsync(CompanyId, input, true);
+                if (error is null) return true;
+                Toast.Error(error);
+                return false;
+            };
+            RenderFragment body = @<WarehouseDefinitionFields Input="input" ShowStatus="false" />;
+            var dialog = await Dialogs.ShowAsync<EditDialog>($"{Title} جدید",
+                new DialogParameters<EditDialog> { { x => x.Body, body }, { x => x.OnSave, save } },
+                new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, BackdropClick = false });
+            if ((await dialog.Result) is { Canceled: false })
+            {
+                _rows.Add(input);
+                await ValueChanged.InvokeAsync(input.Id);
+            }
+        }
+        finally { _busy = false; }
+    }
+}

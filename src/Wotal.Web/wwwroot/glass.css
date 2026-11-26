@@ -1,0 +1,91 @@
+.app-root { min-height:100vh; }
+
+/* ============ Glass (روشن و آبی) ============ */
+.theme-glass {
+  color:#0f172a;
+  --mud-palette-primary:#0284c7; --mud-palette-primary-rgb:2,132,199;
+  --mud-palette-primary-darken:#0369a1; --mud-palette-primary-lighten:#38bdf8; --mud-palette-primary-text:#fff;
+  --mud-palette-text-primary:#0f172a; --mud-palette-text-secondary:#334155; --mud-palette-text-disabled:#94a3b8;
+  --mud-palette-background:transparent; --mud-palette-surface:transparent;
+  --mud-palette-drawer-background:transparent; --mud-palette-drawer-text:#0f172a; --mud-palette-drawer-icon:#0369a1;
+  --mud-palette-appbar-background:transparent; --mud-palette-appbar-text:#0f172a;
+  --mud-palette-lines-default:rgba(15,23,42,.12); --mud-palette-lines-inputs:rgba(15,23,42,.35);
+  --mud-palette-table-lines:rgba(15,23,42,.10); --mud-palette-table-striped:rgba(255,255,255,.35); --mud-palette-table-hover:rgba(2,132,199,.10);
+  --mud-palette-action-default:#334155; --mud-palette-action-disabled:#94a3b8;
+  --mud-palette-divider:rgba(15,23,42,.12); --mud-palette-divider-light:rgba(15,23,42,.06);
+  background:
+    radial-gradient(800px 500px at 10% 0%, rgba(125,211,252,.85), transparent 60%),
+    radial-gradient(700px 500px at 100% 20%, rgba(153,246,228,.75), transparent 60%),
+    radial-gradient(800px 600px at 50% 100%, rgba(186,230,253,.95), transparent 60%),
+    linear-gradient(135deg,#f0f9ff,#e0f2fe 50%,#ecfeff);
+  background-attachment:fixed;
+}
+/* blur روی pseudo-element تا popup تقویم (position:fixed) خراب نشود */
+.theme-glass .glass-card, .theme-glass .mud-table, .theme-glass .mud-dialog {
+  position:relative; background:transparent !important; border:1px solid rgba(255,255,255,.85);
+  border-radius:18px; box-shadow:0 8px 32px rgba(2,132,199,.18);
+}
+.theme-glass .mud-dialog { isolation:isolate; }
+.theme-glass .glass-card::before, .theme-glass .mud-table::before, .theme-glass .mud-dialog::before,
+.theme-glass .mud-appbar::before, .theme-glass .mud-drawer::before {
+  content:""; position:absolute; inset:0; z-index:-1; border-radius:inherit; pointer-events:none;
+  background:linear-gradient(135deg, rgba(255,255,255,.75), rgba(255,255,255,.45));
+  -webkit-backdrop-filter:blur(18px) saturate(150%); backdrop-filter:blur(18px) saturate(150%);
+}
+.theme-glass .mud-appbar, .theme-glass .mud-drawer { background:transparent !important; box-shadow:none; border:0; border-bottom:1px solid rgba(255,255,255,.9); }
+.theme-glass .mud-drawer { border-bottom:0; border-inline-end:1px solid rgba(255,255,255,.9); }
+.theme-glass .mud-popover { background:rgba(255,255,255,.88) !important; color:#0f172a; -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); border:1px solid rgba(255,255,255,.9); }
+.theme-glass .mud-nav-link.active { background:rgba(2,132,199,.15) !important; color:#0369a1 !important; }
+.theme-glass .mud-table-head .mud-table-cell { font-weight:700; }
+.theme-glass .mud-overlay-dialog { background:rgba(15,23,42,.25); }
+/* فقط خودِ تقویم استایل می‌گیرد، نه اندازه و موقعیت دیالوگ والد. */
+.theme-glass .jde-modal { background:rgba(251,254,255,.97); color:#0f172a; border-color:rgba(255,255,255,.95); }
+.theme-glass .jde-modal::backdrop { background:rgba(15,23,42,.25); }
+.theme-glass .jde-wd { color:#64748b; }
+.theme-glass .jde-day.out { color:#94a3b8; }
+.theme-glass .jde-day.fri:not(.sel), .theme-glass .jde-wd--fri { color:#c62828; }
+.theme-glass .jde-title:hover, .theme-glass .jde-nav:hover, .theme-glass .jde-link:hover,
+.theme-glass .jde-day:hover, .theme-glass .jde-cell:hover { background:rgba(2,132,199,.12); }
+
+/* ============ Dark ============ */
+.theme-dark { background:var(--mud-palette-background); color:var(--mud-palette-text-primary); }
+.theme-dark .jde-modal { background:#27272f; color:#e5e7eb; border-color:#3f3f46; }
+.theme-dark .jde-modal::backdrop { background:rgba(0,0,0,.55); }
+.theme-dark .jde-wd { color:#9ca3af; }
+.theme-dark .jde-day.out { color:#6b7280; }
+.theme-dark .jde-day.fri { color:#f87171; }
+.theme-dark .jde-title:hover, .theme-dark .jde-nav:hover, .theme-dark .jde-link:hover,
+.theme-dark .jde-day:hover, .theme-dark .jde-cell:hover { background:rgba(255,255,255,.12); }
+
+
+/* Update 19 — خوانایی دیالوگ‌ها فقط در تم شیشه‌ای.
+   از pseudo-element قدیمی برای بدنه دیالوگ استفاده نمی‌کنیم تا متن و کنترل‌ها پشت زمینه گم نشوند. */
+.theme-glass .mud-dialog {
+  background: linear-gradient(145deg, rgba(250,253,255,.97), rgba(232,246,253,.96)) !important;
+  color: #10253c;
+  border: 1px solid rgba(255,255,255,.96);
+  border-radius: 20px;
+  box-shadow: 0 22px 62px rgba(15,47,77,.25), 0 2px 12px rgba(2,132,199,.09);
+  -webkit-backdrop-filter: blur(24px) saturate(130%);
+  backdrop-filter: blur(24px) saturate(130%);
+}
+.theme-glass .mud-dialog::before { content: none !important; }
+.theme-glass .mud-dialog .mud-dialog-title,
+.theme-glass .mud-dialog .mud-input,
+.theme-glass .mud-dialog .mud-input-label { color: #10253c; }
+.theme-glass .mud-dialog .mud-input-outlined { background: rgba(255,255,255,.65); border-radius: 7px; }
+.theme-glass .mud-dialog .mud-input-outlined-border { border-color: rgba(57,92,129,.62); }
+.theme-glass .mud-dialog .mud-input-root:focus-within .mud-input-outlined-border { border-color: #0284c7; }
+.theme-glass .mud-dialog .mud-dialog-actions { border-top: 1px solid rgba(64,110,150,.13); }
+.theme-glass .mud-overlay-dialog { background: rgba(18,36,58,.40); }
+
+/* Update 20.2 — override glass/dark weekday colors without affecting selection contrast. */
+.theme-glass .jde-modal .jde-day.sel,
+.theme-glass .jde-modal .jde-day.sel.fri,
+.theme-glass .jde-modal .jde-day.sel.today,
+.theme-dark .jde-modal .jde-day.sel,
+.theme-dark .jde-modal .jde-day.sel.fri,
+.theme-dark .jde-modal .jde-day.sel.today { color:#fff !important; }
+.theme-glass .jde-modal .jde-day.fri:not(.sel),
+.theme-glass .jde-modal .jde-wd--fri { color:#c62828; }
+.theme-dark .jde-modal .jde-wd--fri { color:#f87171; }

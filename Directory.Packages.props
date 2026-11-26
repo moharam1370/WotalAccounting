@@ -1,0 +1,20 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- نسخه‌ی یکسان همه‌ی بسته‌های Microsoft.* (EF Core و Identity)؛ فقط از همین‌جا عوض می‌شود -->
+    <MsVersion>10.0.15</MsVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.AspNetCore.Components.Authorization" Version="$(MsVersion)" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
+    <PackageVersion Include="MudBlazor" Version="9.13.0" />
+    <PackageVersion Include="QuestPDF" Version="2026.9.2" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="$(MsVersion)" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="$(MsVersion)" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Tools" Version="$(MsVersion)" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="$(MsVersion)" />
+    <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="$(MsVersion)" />
+    <PackageVersion Include="Microsoft.Extensions.Identity.Stores" Version="$(MsVersion)" />
+  </ItemGroup>
+</Project>

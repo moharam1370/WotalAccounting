@@ -1,0 +1,212 @@
+@using Wotal.Finance.Domain
+@using Wotal.Warehouse.Domain
+@using Wotal.Warehouse.Services
+@inherits OwningComponentBase
+@inject ICurrentContext CurrentContext
+@inject IDialogService Dialogs
+@inject WotalToastService Toast
+
+<PageTitle>@Title</PageTitle>
+<MudText Typo="Typo.h5" Class="mb-3">@Title</MudText>
+
+<MudPaper Class="glass-card pa-3 mb-3">
+    <WotalActionBar PrimaryLabel="انبار" ShowAction="false">
+        <PrimaryFilter>
+            <WotalSearchCombo TValue="Guid" Items="WarehouseOptions" Value="_warehouseId"
+                              ValueChanged="WarehouseChanged" Placeholder="انتخاب انبار" Disabled="_busy" />
+        </PrimaryFilter>
+    </WotalActionBar>
+</MudPaper>
+
+@if (_yearId == Guid.Empty)
+{
+    <MudAlert Severity="Severity.Info">برای مشاهده یا ثبت موجودی، شرکت و سال مالی را مشخص کنید.</MudAlert>
+}
+else
+{
+    <MudText Typo="Typo.subtitle1" Class="mb-2">
+        جمع ارزش افتتاحیهٔ انتخاب‌شده: @MoneyAmount.FormatWithUnit(VisibleRows.Sum(x => x.Opening.TotalToman))
+    </MudText>
+    <GridLookupBar @bind-Search="_gridQuery" Reload="RefreshGrid" Disabled="_busy" ShowCreate="@(!IsReport)">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                       OnClick="Add" aria-label="ثبت موجودی اولیه"
+                       Disabled="@(_busy || !CanEdit || !_warehouses.Any(x => x.IsActive))">
+                ثبت موجودی اولیه
+            </MudButton>
+    </GridLookupBar>
+    <MudTable T="StockOpeningView" Items="VisibleRows" Breakpoint="Breakpoint.Sm" Dense="true" Hover="true" Striped="true"
+              RowsPerPage="10" Loading="_loading">
+        <HeaderContent>
+            <MudTh>برگه</MudTh><MudTh>انبار</MudTh><MudTh>کالا</MudTh><MudTh>تاریخ</MudTh><MudTh>تعداد</MudTh>
+            <MudTh>بهای واحد (تومان)</MudTh><MudTh>ارزش (تومان)</MudTh>
+            <MudTh>سند حسابداری</MudTh>
+            @if (ShowActions) { <MudTh Class="wt-actions-cell">عملیات</MudTh> }
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="برگه">@(context.SheetNumber?.ToString() ?? "ثبت قبلی")</MudTd>
+            <MudTd DataLabel="انبار">@context.WarehouseName</MudTd>
+            <MudTd DataLabel="کالا">@context.ItemName (@Persian.Digits(context.ItemCode))</MudTd>
+            <MudTd DataLabel="تاریخ"><bdi dir="ltr">@Persian.DocumentStamp(context.Opening.Date, context.Opening.CreatedAt)</bdi></MudTd>
+            <MudTd DataLabel="تعداد">@FormatQuantity(context.Opening.Quantity) @context.UnitName</MudTd>
+            <MudTd DataLabel="بهای واحد">@MoneyAmount.FormatNumber(context.Opening.UnitCostToman)</MudTd>
+            <MudTd DataLabel="ارزش">@MoneyAmount.FormatNumber(context.Opening.TotalToman)</MudTd>
+            <MudTd DataLabel="سند حسابداری">
+                @if (context.VoucherNumber is { } number)
+                {
+                    <a href="@($"m/finance/vouchers?opening={context.Opening.SheetId ?? context.Opening.Id}")">@Persian.Digits(number) · @(context.VoucherStatus == VoucherStatus.Posted ? "قطعی" : "پیش‌نویس")</a>
+                }
+                else
+                {
+                    @(context.Opening.TotalToman == 0 ? "ارزش صفر" : "صادر نشده")
+                }
+            </MudTd>
+            @if (ShowActions)
+            {
+                <MudTd DataLabel="عملیات" Class="wt-actions-cell"><div class="wt-row-actions">
+                    <MudButton Size="Size.Small" Color="Color.Primary" OnClick="() => Edit(context)"
+                               Disabled="@(_busy || context.VoucherStatus == VoucherStatus.Posted)">ویرایش</MudButton>
+                    <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Color="Color.Error" Size="Size.Small"
+                                   aria-label="حذف ردیف" OnClick="() => Remove(context)" Disabled="@(_busy || context.VoucherStatus == VoucherStatus.Posted)" />
+                </div></MudTd>
+            }
+        </RowTemplate>
+        <NoRecordsContent>در محدودهٔ انتخاب‌شده موجودی اولیه ثبت نشده است.</NoRecordsContent>
+        <PagerContent><MudTablePager RowsPerPageString="تعداد در صفحه" /></PagerContent>
+    </MudTable>
+}
+
+@code {
+    private string _gridQuery = "";
+    private async Task RefreshGrid()
+    {
+        if (_busy) return;
+        _busy = true;
+        try { await Load(); }
+        catch (Exception) { Toast.Error("بازخوانی انجام نشد. دوباره تلاش کنید."); }
+        finally { _busy = false; }
+    }
+
+    [Parameter] public Guid? SourceId { get; set; }
+    private IEnumerable<StockOpeningView> VisibleRows => _rows.Where(x => SourceId == null || (x.Opening.SheetId ?? x.Opening.Id) == SourceId)
+        .Where(x => string.IsNullOrWhiteSpace(_gridQuery) || GridLookupBar.Matches(_gridQuery,
+            $"{x.SheetNumber} {x.WarehouseName} {x.ItemName} {x.ItemCode} {Persian.Date(x.Opening.Date)} {x.Opening.Quantity} {x.UnitName} {x.Opening.UnitCostToman} {x.Opening.TotalToman} {x.VoucherNumber}"))
+        .OrderByDescending(x => x.Opening.Date).ThenByDescending(x => x.Opening.CreatedAt).ThenByDescending(x => x.Opening.Id);
+    private StockOpeningService Service => ScopedServices.GetRequiredService<StockOpeningService>();
+    private WarehouseCatalogService Catalog => ScopedServices.GetRequiredService<WarehouseCatalogService>();
+    private List<FiscalYear> _years = [];
+    private List<StorageWarehouse> _warehouses = [];
+    private List<StockOpeningView> _rows = [];
+    private Guid _companyId => CurrentContext.CompanyId ?? Guid.Empty;
+    private Guid _yearId => CurrentContext.FiscalYearId ?? Guid.Empty;
+    private Guid _warehouseId;
+    private bool _busy = true;
+    private bool _loading;
+
+    [Parameter] public bool IsReport { get; set; }
+    private string Title => IsReport ? "گزارش موجودی اولیه" : "موجودی اولیه";
+    private bool CanEdit => _years.Any(x => x.Id == _yearId && !x.IsClosed);
+    private bool ShowActions => !IsReport && CanEdit;
+    private IEnumerable<WotalSearchOption<Guid>> WarehouseOptions =>
+        new[] { new WotalSearchOption<Guid>(Guid.Empty, "همهٔ انبارها") }
+            .Concat(_warehouses.Select(x => new WotalSearchOption<Guid>(x.Id, x.Name)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        _busy = false;
+        await Run(async () =>
+        {
+            _years = await ScopedServices.GetRequiredService<CrudService<FiscalYear>>()
+                .ListAsync(q => q.Where(x => x.CompanyId == _companyId && x.Id == _yearId));
+            _warehouses = await Catalog.ListAsync<StorageWarehouse>(_companyId);
+            await Load();
+        });
+    }
+
+    private Task WarehouseChanged(Guid value) => Run(async () => { _warehouseId = value; await Load(); });
+
+    private async Task Load()
+    {
+        _loading = true;
+        try
+        {
+            _rows = _yearId == Guid.Empty ? [] : await Service.ListAsync(_companyId, _yearId,
+                _warehouseId == Guid.Empty ? null : _warehouseId);
+        }
+        finally { _loading = false; }
+    }
+
+    private Task Add() => Run(() => OpenEditor(null));
+    private Task Edit(StockOpeningView row) => Run(() => OpenEditor(row));
+
+    private async Task OpenEditor(StockOpeningView? row)
+    {
+        if (!ShowActions)
+            return;
+
+        var warehouses = _warehouses.Where(x => x.IsActive).ToList();
+        var items = row is null ? (await Catalog.ListAsync<StockItem>(_companyId)).Where(x => x.IsActive).ToList() : [];
+        if (row is null && items.Count == 0)
+        {
+            Toast.Error("ابتدا در اطلاعات پایه یک کالای فعال تعریف کنید.");
+            return;
+        }
+        var year = _years.Single(x => x.Id == _yearId);
+        var initialWarehouse = warehouses.Any(x => x.Id == _warehouseId)
+            ? _warehouseId : warehouses.FirstOrDefault()?.Id ?? Guid.Empty;
+
+        Task<string?> Save(Guid warehouseId, DateTime? date, IReadOnlyList<StockOpeningLineInput> lines) =>
+            row is null
+                ? Service.AddAsync(_companyId, year.Id, warehouseId, date, lines)
+                : Service.UpdateAsync(_companyId, year.Id, row.Opening.Id, row.Opening.RowStamp,
+                    date, lines[0].Quantity, lines[0].UnitCostToman);
+
+        var parameters = new DialogParameters<StockOpeningDialog>
+        {
+            { x => x.Year, year },
+            { x => x.InitialWarehouseId, initialWarehouse },
+            { x => x.Warehouses, warehouses },
+            { x => x.Items, items },
+            { x => x.Existing, row },
+            { x => x.OnSave, (StockOpeningDialog.SaveOpening)Save }
+        };
+        var dialog = await Dialogs.ShowAsync<StockOpeningDialog>(row is null ? "ثبت موجودی اولیه" : "ویرایش موجودی اولیه",
+            parameters, new DialogOptions { MaxWidth = row is null ? MaxWidth.Medium : MaxWidth.Small, FullWidth = true, BackdropClick = false });
+        if ((await dialog.Result) is { Canceled: false, Data: Guid savedWarehouseId })
+        {
+            _warehouseId = savedWarehouseId;
+            await Load();
+            Toast.Success("موجودی اولیه ذخیره شد.");
+        }
+    }
+
+    private Task Remove(StockOpeningView row) => Run(async () =>
+    {
+        if (!ShowActions || await Dialogs.ShowMessageBoxAsync("حذف موجودی اولیه",
+                $"ردیف «{row.ItemName}» در «{row.WarehouseName}» حذف شود؟",
+                yesText: "حذف", cancelText: "انصراف") != true)
+            return;
+
+        var error = await Service.RemoveAsync(_companyId, _yearId, row.Opening.Id, row.Opening.RowStamp);
+        if (error is null)
+        {
+            await Load();
+            Toast.Success("ردیف حذف شد.");
+        }
+        else Toast.Error(error);
+    });
+
+    private async Task Run(Func<Task> action)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            ScopedServices.GetRequiredService<ICurrentContext>().CopyFrom(CurrentContext);
+            await action();
+        }
+        finally { _busy = false; }
+    }
+
+    private static string FormatQuantity(decimal amount) =>
+        Persian.Digits(amount.ToString("#,##0.###", System.Globalization.CultureInfo.InvariantCulture));
+}

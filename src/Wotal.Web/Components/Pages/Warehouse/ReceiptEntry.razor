@@ -1,0 +1,20 @@
+@page "/m/warehouse/receipts"
+@attribute [Authorize(Policy = "warehouse.receipts")]
+<PageTitle>حواله ورود | ووتال</PageTitle>
+
+
+@using Wotal.Web.Components.Pages.Finance
+
+@if (Source.HasValue)
+{
+    <a class="wt-origin-link" href="m/warehouse/receipts">نمایش همه</a>
+}
+
+<MudTabs KeepPanelsAlive="false">
+    <MudTabPanel Text="حواله‌های ورود"><StockMovementView Mode="Receipt" SourceId="Source" /></MudTabPanel>
+    <MudTabPanel Text="در انتظار تحویل"><PurchaseDeliveryList PendingOnly="true" /></MudTabPanel>
+</MudTabs>
+
+@code {
+    [SupplyParameterFromQuery] public Guid? Source { get; set; }
+}

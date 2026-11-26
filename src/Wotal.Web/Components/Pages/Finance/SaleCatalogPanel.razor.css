@@ -1,0 +1,4 @@
+.catalog-editor { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto; align-items:center; gap:.6rem; margin:1rem 0; }
+.catalog-editor ::deep .mud-input-control { margin-block:0; }
+.catalog-actions { display:flex; align-items:center; gap:.3rem; }
+@media(max-width:600px) { .catalog-editor { grid-template-columns:repeat(2,minmax(0,1fr)); } .catalog-actions { grid-column:1/-1; } }

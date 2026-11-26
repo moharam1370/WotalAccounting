@@ -1,0 +1,203 @@
+@page "/m/platform/users"
+@attribute [Authorize(Roles = "Admin")]
+@using Microsoft.EntityFrameworkCore
+@inject UserManager<AppUser> Users1
+@inject RoleManager<AppRole> RoleMgr
+@inject Wotal.Data.WotalDbContext Db
+@inject IDialogService Dialogs
+@inject WotalToastService Toast
+<PageTitle>کاربران | ووتال</PageTitle>
+
+
+<MudText Typo="Typo.h5" Class="mb-3">کاربران</MudText>
+<MudPaper Class="glass-card pa-3 mb-3">
+    <WotalActionBar PrimaryLabel="جستجو">
+        <PrimaryFilter>
+            <MudTextField @bind-Value="_q" Immediate="true" Placeholder="جستجو میان کاربران" aria-label="جستجو" Variant="Variant.Outlined"
+                          Margin="Margin.Dense" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" />
+        </PrimaryFilter>
+        <ActionButton>
+            <MudButton OnClick="() => Edit(null)" Variant="Variant.Filled" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Add" aria-label="کاربر جدید">کاربر جدید</MudButton>
+        </ActionButton>
+    </WotalActionBar>
+</MudPaper>
+
+<MudTable Items="Filtered()" T="UserRow" Breakpoint="Breakpoint.Sm" Hover="true" Striped="true" Dense="true" RowsPerPage="10">
+    <HeaderContent><MudTh>نام کاربری</MudTh><MudTh>نام کامل</MudTh><MudTh>شخص مرتبط</MudTh><MudTh>نقش</MudTh><MudTh>وضعیت</MudTh><MudTh Class="wt-actions-cell">عملیات</MudTh></HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="نام کاربری">@context.UserName</MudTd>
+        <MudTd DataLabel="نام کامل">@context.FullName</MudTd><MudTd DataLabel="شخص مرتبط">@context.PersonName</MudTd>
+        <MudTd DataLabel="نقش">@context.Role</MudTd>
+        <MudTd DataLabel="وضعیت"><MudChip T="string" Size="Size.Small" Color="@(context.IsActive ? Color.Success : Color.Default)">@(context.IsActive ? "فعال" : "غیرفعال")</MudChip></MudTd>
+        <MudTd DataLabel="عملیات" Class="wt-actions-cell"><div class="wt-row-actions">
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => Edit(context)" aria-label="ویرایش کاربر" />
+            <MudButton Size="Size.Small" OnClick="() => EditWorkspaceGrants(context)">دسترسی سال مالی</MudButton>
+        </div></MudTd>
+    </RowTemplate>
+    <NoRecordsContent>موردی پیدا نشد.</NoRecordsContent>
+    <PagerContent><MudTablePager RowsPerPageString="تعداد در صفحه" InfoFormat="{first_item}-{last_item} از {all_items}" /></PagerContent>
+</MudTable>
+
+@code {
+    private IEnumerable<WotalSearchOption<string>> RoleOptions =>
+        _roles.Select(r => new WotalSearchOption<string>(r, r));
+
+    private IEnumerable<WotalSearchOption<Guid?>> UserPersonOptions =>
+        _persons.Select(p => new WotalSearchOption<Guid?>((Guid?)p.Id, $"{p.Code} - {p.Name}"));
+
+    static readonly Dictionary<string, object> NoFill = new() { ["autocomplete"] = "new-password" };
+    record UserRow(Guid Id, string UserName, string FullName, string PersonName, Guid? PersonId, string Role, bool IsActive);
+    class UserForm { public Guid Id; public string UserName = ""; public string FullName = ""; public string Password = ""; public Guid? PersonId; public string? Role; public bool IsActive = true; }
+
+    string AddText = "کاربر جدید";
+    List<UserRow> _rows = new();
+    List<string> _roles = new();
+    List<Person> _persons = new();
+    string _q = "";
+    UserForm _f = new();
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    async Task Load()
+    {
+        _roles = await RoleMgr.Roles.Select(r => r.Name!).OrderBy(n => n).ToListAsync();
+        _persons = await Db.Set<Person>().AsNoTracking().OrderBy(p => p.Name).ToListAsync();
+        _rows = new();
+        foreach (var u in await Users1.Users.OrderBy(u => u.UserName).ToListAsync())
+            _rows.Add(new(u.Id, u.UserName!, u.FullName, _persons.FirstOrDefault(p => p.Id == u.PersonId)?.Name ?? "—", u.PersonId, string.Join("، ", await Users1.GetRolesAsync(u)), u.IsActive));
+    }
+
+    IEnumerable<UserRow> Filtered() => string.IsNullOrWhiteSpace(_q) ? _rows
+        : _rows.Where(r => Persian.Norm($"{r.UserName} {r.FullName} {r.PersonName} {r.Role}").Contains(Persian.Norm(_q)));
+
+    RenderFragment Form() => @<MudGrid Spacing="2">
+        <MudItem xs="12" sm="6"><MudTextField @bind-Value="_f.UserName" UserAttributes="NoFill" Label="نام کاربری" ReadOnly="@(_f.Id != Guid.Empty)" Required="true" RequiredError="نام کاربری الزامی است" Variant="Variant.Outlined" /></MudItem>
+        <MudItem xs="12" sm="6"><MudTextField @bind-Value="_f.FullName" UserAttributes="NoFill" Label="نام کامل" Variant="Variant.Outlined" /></MudItem>
+        <MudItem xs="12" sm="6"><MudTextField @bind-Value="_f.Password" UserAttributes="NoFill"  InputType="InputType.Password" Label="@(_f.Id == Guid.Empty ? "رمز عبور" : "رمز جدید (خالی = بدون تغییر)")" Required="@(_f.Id == Guid.Empty)" RequiredError="رمز عبور الزامی است" Variant="Variant.Outlined" /></MudItem>
+        <MudItem xs="12" sm="6">
+            <WotalSearchCombo TValue="string" Items="@RoleOptions" @bind-Value="_f.Role"
+                              Label="نقش" Required="true" RequiredError="انتخاب نقش کاربر الزامی است" />
+        </MudItem>
+        <MudItem xs="12"><WotalSearchCombo TValue="Guid?" Items="@UserPersonOptions" @bind-Value="_f.PersonId"
+                              Label="شخص مرتبط (اختیاری)" Clearable="true" /></MudItem>
+        <MudItem xs="12"><MudSwitch @bind-Value="_f.IsActive" Label="فعال" Color="Color.Primary" /></MudItem>
+    </MudGrid>;
+
+    private async Task EditWorkspaceGrants(UserRow row)
+    {
+        var parameters = new DialogParameters<WorkspaceGrantsDialog> { { x => x.UserId, row.Id } };
+        await Dialogs.ShowAsync<WorkspaceGrantsDialog>($"دسترسی سال مالی {row.UserName}", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+    }
+
+    async Task Edit(UserRow? r)
+    {
+        _f = r is null ? new UserForm() : new UserForm { Id = r.Id, UserName = r.UserName, FullName = r.FullName, IsActive = r.IsActive, PersonId = r.PersonId, Role = r.Role.Split('،').FirstOrDefault()?.Trim() };
+        // بررسی نهایی Identity باید قبل از بسته‌شدن Dialog انجام شود.
+        // در صورت رمز ضعیف یا هر خطای ذخیره، همان فرم با اطلاعات قبلی باز می‌ماند.
+        Func<Task<bool>> saveHandler = SaveUserInsideDialog;
+        var d = await Dialogs.ShowAsync<EditDialog>(r is null ? "کاربر جدید" : "ویرایش کاربر", new DialogParameters<EditDialog>
+        {
+            { x => x.Body, Form() },
+            { x => x.OnSave, saveHandler }
+        }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+
+        if ((await d.Result) is { Canceled: false })
+        {
+            await Load();
+            Toast.Success("ذخیره شد");
+        }
+    }
+
+    private async Task<bool> SaveUserInsideDialog()
+    {
+        var error = await SaveUser();
+        if (error is null)
+            return true;
+
+        ShowUserError(error);
+        return false;
+    }
+
+    private void ShowUserError(string message)
+    {
+        // خطاهای گذرواژه در اعلان اختصاصی و بدون تکرار متن خطای Identity نمایش داده می‌شوند.
+        bool passwordError = message.Contains("Password", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("رمز عبور", StringComparison.Ordinal)
+            || message.Contains("حرف بزرگ", StringComparison.Ordinal)
+            || message.Contains("حرف کوچک", StringComparison.Ordinal)
+            || message.Contains("کاراکتر", StringComparison.Ordinal)
+            || message.Contains("نماد", StringComparison.Ordinal);
+
+        if (passwordError)
+        {
+            Toast.Warning("رمز عبور ضعیف است", """
+                رمز عبور باید حداقل ۸ کاراکتر و ترکیبی از موارد زیر باشد:
+                • حروف بزرگ انگلیسی (A-Z)
+                • حروف کوچک انگلیسی (a-z)
+                • اعداد (0-9)
+
+                مثال: Wotal2026Aa
+                این مثال آموزشی است؛ برای حساب واقعی رمز متفاوتی انتخاب کنید.
+                """, durationMilliseconds: 8500);
+        }
+        else
+        {
+            Toast.Error(message);
+        }
+    }
+
+    async Task<string?> SaveUser()
+    {
+        // علاوه بر اعتبارسنجی فرم، از ثبت کاربر بدون نقش در لایه عملیات جلوگیری می‌کنیم.
+        var selectedRole = _f.Role?.Trim();
+        if (string.IsNullOrWhiteSpace(selectedRole))
+            return "انتخاب نقش کاربر الزامی است";
+        if (!await RoleMgr.RoleExistsAsync(selectedRole))
+            return "نقش انتخاب‌شده در سیستم وجود ندارد";
+
+        AppUser u;
+        if (_f.Id == Guid.Empty)
+        {
+            u = new AppUser { UserName = _f.UserName.Trim(), FullName = _f.FullName, PersonId = _f.PersonId, IsActive = _f.IsActive, LockoutEnabled = true, LockoutEnd = _f.IsActive ? null : DateTimeOffset.MaxValue };
+            var c = await Users1.CreateAsync(u, _f.Password);
+            if (!c.Succeeded) return string.Join("، ", c.Errors.Select(e => e.Description));
+        }
+        else
+        {
+            u = (await Users1.FindByIdAsync(_f.Id.ToString()))!;
+            u.FullName = _f.FullName; u.PersonId = _f.PersonId; u.IsActive = _f.IsActive; u.LockoutEnabled = true;
+            u.LockoutEnd = _f.IsActive ? null : DateTimeOffset.MaxValue;   // کاربر غیرفعال نمی‌تواند وارد شود
+            var up = await Users1.UpdateAsync(u);
+            if (!up.Succeeded) return string.Join("، ", up.Errors.Select(e => e.Description));
+            if (!string.IsNullOrEmpty(_f.Password))
+            {
+                var p = await Users1.ResetPasswordAsync(u, await Users1.GeneratePasswordResetTokenAsync(u), _f.Password);
+                if (!p.Succeeded) return string.Join("، ", p.Errors.Select(e => e.Description));
+            }
+        }
+        // نقش جدید را پیش از حذف نقش‌های قبلی اختصاص می‌دهیم تا حساب بی‌نقش نشود.
+        var existingRoles = await Users1.GetRolesAsync(u);
+        if (!existingRoles.Contains(selectedRole, StringComparer.OrdinalIgnoreCase))
+        {
+            var assign = await Users1.AddToRoleAsync(u, selectedRole);
+            if (!assign.Succeeded)
+            {
+                // اگر تعریف کاربر تازه بوده، ایجاد ناقص آن را بازمی‌گردانیم.
+                if (_f.Id == Guid.Empty) await Users1.DeleteAsync(u);
+                return string.Join("، ", assign.Errors.Select(e => e.Description));
+            }
+        }
+        var otherRoles = existingRoles
+            .Where(r => !string.Equals(r, selectedRole, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (otherRoles.Length > 0)
+        {
+            var remove = await Users1.RemoveFromRolesAsync(u, otherRoles);
+            if (!remove.Succeeded)
+                return string.Join("، ", remove.Errors.Select(e => e.Description));
+        }
+        return null;
+    }
+}

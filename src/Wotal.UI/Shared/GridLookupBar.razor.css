@@ -1,0 +1,26 @@
+.wt-grid-lookup {
+    display: grid;
+    grid-template-columns: minmax(0, 26rem) auto;
+    grid-template-areas: "search reload";
+    justify-content: start;
+    align-items: center;
+    gap: .5rem;
+    margin-block: .5rem;
+}
+.wt-grid-lookup.has-create {
+    grid-template-columns: auto minmax(0, 26rem) auto;
+    grid-template-areas: "create search reload";
+}
+.create { grid-area: create; }
+.search { grid-area: search; min-width: 0; }
+.reload { grid-area: reload; }
+.search ::deep .mud-input-control { margin-block: 0; }
+.create ::deep button, .reload ::deep button { white-space: nowrap; min-height: 40px; }
+@media (max-width: 600px) {
+    .wt-grid-lookup { grid-template-columns: minmax(0, 1fr) auto; justify-content: stretch; }
+    .wt-grid-lookup.has-create {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-areas: "search search" "create reload";
+    }
+    .create ::deep button, .reload ::deep button { width: 100%; min-height: 44px; }
+}

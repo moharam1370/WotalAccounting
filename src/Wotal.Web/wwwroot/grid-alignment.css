@@ -1,0 +1,28 @@
+body .mud-table .mud-table-root > :is(thead, tbody, tfoot) > tr > :is(th, td) {
+    text-align: center !important;
+}
+body .mud-table thead :is(.column-header, .mud-table-sort-label) {
+    justify-content: center;
+}
+
+body .mud-button-root.mud-button {
+    border-radius: .55rem;
+    font-weight: 600;
+    min-height: 2.15rem;
+    text-transform: none;
+}
+body .mud-button.mud-button-text {
+    border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+    background-color: color-mix(in srgb, currentColor 7%, transparent);
+    padding-inline: .75rem;
+}
+body .mud-button.mud-button-text:hover:not(:disabled) {
+    background-color: color-mix(in srgb, currentColor 15%, transparent);
+}
+body .mud-button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+body .mud-button:disabled { box-shadow: none; opacity: .6; }
+@media (pointer: coarse) { body .mud-button-root.mud-button { min-height: 44px; } }
+.wt-test-reset { margin-block-start: 1rem; text-align: start; }
+.wt-test-reset summary { cursor: pointer; color: var(--mud-palette-error); font-weight: 600; }
+.wt-test-reset form { display: grid; gap: .75rem; padding-block: .75rem; }
+.wt-test-reset input { width: 100%; color: inherit; border: 1px solid currentColor; border-radius: .4rem; padding: .45rem; }

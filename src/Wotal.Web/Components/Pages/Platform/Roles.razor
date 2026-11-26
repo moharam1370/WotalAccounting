@@ -1,0 +1,108 @@
+@page "/m/platform/roles"
+@attribute [Authorize(Roles = "Admin")]
+@using System.Security.Claims
+@using Microsoft.EntityFrameworkCore
+@inject RoleManager<AppRole> RoleMgr
+@inject IEnumerable<IModuleDefinition> Modules
+@inject IDialogService Dialogs
+@inject WotalToastService Toast
+<PageTitle>نقش‌ها | ووتال</PageTitle>
+
+
+<MudText Typo="Typo.h5" Class="mb-3">نقش‌ها و دسترسی‌ها</MudText>
+<MudPaper Class="glass-card pa-3 mb-3">
+    <MudButton OnClick="() => Edit(null)" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add">نقش جدید</MudButton>
+    <MudText Typo="Typo.caption" Class="mx-3">تغییر دسترسی‌ها بعد از ورود دوباره‌ی کاربر اعمال می‌شود. نقش Admin به همه‌چیز دسترسی دارد.</MudText>
+</MudPaper>
+
+<MudTable Items="_rows" T="RoleRow" Breakpoint="Breakpoint.Sm" Hover="true" Striped="true" Dense="true">
+    <HeaderContent><MudTh>نقش</MudTh><MudTh>تعداد دسترسی</MudTh><MudTh Class="wt-actions-cell">عملیات</MudTh></HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="نقش">@context.Name</MudTd>
+        <MudTd DataLabel="تعداد دسترسی">@(context.Name == "Admin" ? "همه" : Persian.Num(context.Count))</MudTd>
+        <MudTd DataLabel="عملیات" Class="wt-actions-cell"><div class="wt-row-actions">
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => Edit(context)" />
+            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" Disabled="@(context.Name == "Admin")" OnClick="() => Remove(context)" />
+        </div></MudTd>
+    </RowTemplate>
+    <NoRecordsContent>موردی پیدا نشد.</NoRecordsContent>
+</MudTable>
+
+@code {
+    record RoleRow(Guid Id, string Name, int Count);
+
+    List<RoleRow> _rows = new();
+    string _name = "";
+    bool _isNew;
+    HashSet<string> _sel = new();
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    async Task Load()
+    {
+        _rows = new();
+        foreach (var r in await RoleMgr.Roles.OrderBy(r => r.Name).ToListAsync())
+            _rows.Add(new(r.Id, r.Name!, (await RoleMgr.GetClaimsAsync(r)).Count(c => c.Type == "perm")));
+    }
+
+    void Toggle(string code, bool on) { if (on) _sel.Add(code); else _sel.Remove(code); }
+
+    RenderFragment Form() => @<div>
+        <MudTextField @bind-Value="_name" Label="نام نقش" ReadOnly="@(!_isNew)" Required="true" RequiredError="نام الزامی است" Variant="Variant.Outlined" Class="mb-3" />
+        <MudExpansionPanels MultiExpansion="true">
+            @foreach (var m in Modules.OrderBy(x => x.Order))
+            {
+                <MudExpansionPanel Text="@m.Title">
+                    @foreach (var p in m.Permissions)
+                    {
+                        var code = p.Code;
+                        <MudCheckBox T="bool" Value="@_sel.Contains(code)" ValueChanged="@((bool v) => Toggle(code, v))" Label="@p.Title" />
+                    }
+                </MudExpansionPanel>
+            }
+        </MudExpansionPanels>
+    </div>;
+
+    async Task Edit(RoleRow? r)
+    {
+        _isNew = r is null;
+        _name = r?.Name ?? "";
+        _sel = new();
+        if (r is not null)
+        {
+            var role = (await RoleMgr.FindByIdAsync(r.Id.ToString()))!;
+            _sel = (await RoleMgr.GetClaimsAsync(role)).Where(c => c.Type == "perm").Select(c => c.Value).ToHashSet();
+        }
+        var d = await Dialogs.ShowAsync<EditDialog>(r is null ? "نقش جدید" : "ویرایش نقش", new DialogParameters<EditDialog> { { x => x.Body, Form() } }, new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+        if ((await d.Result) is { Canceled: false })
+        {
+            var err = await SaveRole(r);
+            if (err is null) { await Load(); Toast.Success("ذخیره شد"); } else Toast.Error(err);
+        }
+    }
+
+    async Task<string?> SaveRole(RoleRow? r)
+    {
+        AppRole role;
+        if (r is null)
+        {
+            role = new AppRole { Name = _name.Trim() };
+            var c = await RoleMgr.CreateAsync(role);
+            if (!c.Succeeded) return string.Join("، ", c.Errors.Select(e => e.Description));
+        }
+        else role = (await RoleMgr.FindByIdAsync(r.Id.ToString()))!;
+
+        var existing = (await RoleMgr.GetClaimsAsync(role)).Where(c => c.Type == "perm").ToList();
+        foreach (var c in existing.Where(c => !_sel.Contains(c.Value))) await RoleMgr.RemoveClaimAsync(role, c);
+        foreach (var code in _sel.Where(s => existing.All(c => c.Value != s))) await RoleMgr.AddClaimAsync(role, new Claim("perm", code));
+        return null;
+    }
+
+    async Task Remove(RoleRow r)
+    {
+        if (await Dialogs.ShowMessageBoxAsync("حذف", $"نقش «{r.Name}» حذف شود؟", yesText: "حذف", cancelText: "انصراف") != true) return;
+        var res = await RoleMgr.DeleteAsync((await RoleMgr.FindByIdAsync(r.Id.ToString()))!);
+        if (res.Succeeded) { await Load(); Toast.Success("حذف شد"); }
+        else Toast.Error(string.Join("، ", res.Errors.Select(e => e.Description)));
+    }
+}

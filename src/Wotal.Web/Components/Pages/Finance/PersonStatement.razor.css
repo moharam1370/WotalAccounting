@@ -1,0 +1,2 @@
+b{display:inline-block;text-align:center;font-family:'Samim FD',sans-serif}select{max-width:100%;background:var(--mud-palette-surface);color:inherit;padding:.4rem;border:1px solid var(--mud-palette-lines-default);border-radius:.4rem}p,label{display:block;margin:.7rem 0}
+.debt,.credit,.settled{border-radius:.4rem;padding:.15rem .45rem;font-weight:700}.debt{color:#991b1b;background:#fee2e2}.credit{color:#116035;background:#dcfce7}.settled{color:#111;background:#eee}

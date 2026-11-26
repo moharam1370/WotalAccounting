@@ -1,0 +1,10 @@
+.vs/
+[Bb]in/
+[Oo]bj/
+[Pp]ublish/
+*.user
+*.suo
+Wotal-Update-*.zip
+*.bak
+*.mdf
+*.ldf

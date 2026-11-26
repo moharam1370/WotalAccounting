@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <None Include="Fonts\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Wotal.SharedKernel\Wotal.SharedKernel.csproj" />
+    <PackageReference Include="QuestPDF" />
+  </ItemGroup>
+</Project>

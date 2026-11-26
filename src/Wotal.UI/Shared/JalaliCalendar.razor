@@ -1,0 +1,78 @@
+<div class="jde-panel" dir="rtl">
+    <div class="jde-head">
+        <button type="button" class="jde-title" @onclick="OnTitleClick">@Title</button>
+        <div>
+            <button type="button" class="jde-nav" @onclick="() => Move(-1)">▲</button>
+            <button type="button" class="jde-nav" @onclick="() => Move(1)">▼</button>
+        </div>
+    </div>
+    <div class="jde-body">
+        @if (mode == 0)
+        {
+            <div class="jde-days">
+                @for (int dayIndex = 0; dayIndex < Persian.WeekDays.Length; dayIndex++)
+                {
+                    <span class="@(dayIndex == 6 ? "jde-wd jde-wd--fri" : "jde-wd")">@Persian.WeekDays[dayIndex]</span>
+                }
+                @for (int i = 0; i < 42; i++)
+                {
+                    var dt = GridStart.AddDays(i); var col = i % 7;
+                    var cls = "jde-day" + (Pc.GetMonth(dt) == viewMonth ? "" : " out") + (col == 6 ? " fri" : "")
+                            + (dt.Date == DateTime.Today ? " today" : "") + (Value.HasValue && Value.Value.Date == dt.Date ? " sel" : "");
+                    <button type="button" class="@cls" @onclick="() => PickDate(dt)">
+                        @Persian.Digits(Pc.GetDayOfMonth(dt).ToString())
+                        @if (Marked?.Invoke(dt) == true) { <span class="jde-dot"></span> }
+                    </button>
+                }
+            </div>
+        }
+        else if (mode == 1)
+        {
+            <div class="jde-grid">
+                @for (int m = 1; m <= 12; m++)
+                {
+                    var mm = m;
+                    var cls = "jde-cell" + (Value.HasValue && Pc.GetYear(Value.Value) == viewYear && Pc.GetMonth(Value.Value) == mm ? " sel" : "")
+                            + (Pc.GetYear(DateTime.Today) == viewYear && Pc.GetMonth(DateTime.Today) == mm ? " today" : "");
+                    <button type="button" class="@cls" @onclick="() => { viewMonth = mm; mode = 0; }">@Persian.Months[mm - 1]</button>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="jde-grid">
+                @for (int k = 0; k < 12; k++)
+                {
+                    var y = YearBlock + k;
+                    var cls = "jde-cell" + (Value.HasValue && Pc.GetYear(Value.Value) == y ? " sel" : "") + (Pc.GetYear(DateTime.Today) == y ? " today" : "");
+                    <button type="button" class="@cls" @onclick="() => { viewYear = y; mode = 1; }">@Persian.Digits(y.ToString())</button>
+                }
+            </div>
+        }
+    </div>
+    <div class="jde-foot"><button type="button" class="jde-link" @onclick="() => PickDate(DateTime.Today)">امروز</button></div>
+</div>
+@code {
+    static System.Globalization.PersianCalendar Pc => Persian.Pc;
+    [Parameter] public DateTime? Value { get; set; }
+    [Parameter] public EventCallback<DateTime?> ValueChanged { get; set; }
+    [Parameter] public Func<DateTime, bool>? Marked { get; set; }
+    int mode, viewYear, viewMonth; DateTime? last; bool init;
+    int YearBlock => viewYear - viewYear % 12;
+    DateTime GridStart { get { var f = Pc.ToDateTime(viewYear, viewMonth, 1, 0, 0, 0, 0); return f.AddDays(-(((int)f.DayOfWeek + 1) % 7)); } }
+    string Title => mode == 0 ? $"{Persian.Months[viewMonth - 1]} {Persian.Digits(viewYear.ToString())}"
+                  : mode == 1 ? Persian.Digits(viewYear.ToString())
+                  : Persian.Digits($"{YearBlock} - {YearBlock + 11}");
+    protected override void OnParametersSet()
+    {
+        if (!init || Value != last) { init = true; last = Value; var d = Value ?? DateTime.Today; viewYear = Pc.GetYear(d); viewMonth = Pc.GetMonth(d); mode = 0; }
+    }
+    void OnTitleClick() => mode = mode == 0 ? 1 : 2;
+    void Move(int dir)
+    {
+        if (mode == 0) { viewMonth += dir; if (viewMonth < 1) { viewMonth = 12; viewYear--; } else if (viewMonth > 12) { viewMonth = 1; viewYear++; } }
+        else viewYear += mode == 1 ? dir : dir * 12;
+        viewYear = Math.Clamp(viewYear, 2, 9370);
+    }
+    Task PickDate(DateTime d) { Value = d.Date; last = Value; return ValueChanged.InvokeAsync(Value); }
+}

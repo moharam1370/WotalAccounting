@@ -1,0 +1,9 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <ItemGroup>
+    <ProjectReference Include="..\Wotal.SharedKernel\Wotal.SharedKernel.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+	    
+    <PackageReference Include="MudBlazor" />
+  </ItemGroup>
+</Project>

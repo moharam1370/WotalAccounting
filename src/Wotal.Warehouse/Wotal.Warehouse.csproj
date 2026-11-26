@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Wotal.Finance\Wotal.Finance.csproj" />
+    <ProjectReference Include="..\Wotal.Platform\Wotal.Platform.csproj" />
+    <ProjectReference Include="..\Wotal.SharedKernel\Wotal.SharedKernel.csproj" />
+  </ItemGroup>
+</Project>

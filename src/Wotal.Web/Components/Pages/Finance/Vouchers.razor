@@ -1,0 +1,357 @@
+@page "/m/finance/vouchers"
+@using Wotal.Finance.Domain
+@using Wotal.Finance.Services
+@attribute [Authorize(Policy = "finance.vouchers")]
+@inject ICurrentContext WorkContext
+@inject AccountingVoucherService Vouchers1
+@inject IDialogService Dialogs
+@inject WotalToastService Toast
+<PageTitle>اسناد حسابداری | ووتال</PageTitle>
+
+
+<MudText Typo="Typo.h5" Class="mb-3">اسناد حسابداری</MudText>
+
+
+@if (_companyId == Guid.Empty)
+{
+    <MudAlert Severity="Severity.Info">ابتدا شرکت تعریف کنید.</MudAlert>
+}
+else if (_years.Count == 0)
+{
+    <MudAlert Severity="Severity.Info">برای این شرکت سال مالی ثبت نشده است.</MudAlert>
+}
+else
+{
+    @if (!CanEditYear)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-3">سال مالی بسته است؛ اسناد فقط قابل مشاهده‌اند.</MudAlert>
+    }
+    @if (Opening.HasValue)
+    {
+        <a href="m/finance/vouchers">همهٔ اسناد</a>
+    }
+    <GridLookupBar @bind-Search="_gridQuery" Reload="RefreshGrid" Disabled="_busy">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Add" Disabled="@(_busy || !CanEditYear)"
+                       OnClick="Create" aria-label="سند جدید">سند جدید</MudButton>
+    </GridLookupBar>
+    <MudTable Items="VisibleVouchers" T="AccountingVoucher" Dense="true" Hover="true" Striped="true"
+              Breakpoint="Breakpoint.Sm" RowsPerPage="10">
+        <HeaderContent>
+            <MudTh>برگه مبنا</MudTh><MudTh>شماره</MudTh><MudTh>تاریخ</MudTh><MudTh>شرح</MudTh>
+            <MudTh>جمع بدهکار (تومان)</MudTh><MudTh>جمع بستانکار (تومان)</MudTh>
+            <MudTh>وضعیت</MudTh><MudTh Class="wt-actions-cell">عملیات</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="برگه مبنا">
+                    @if (context.SourceModule == AccountingSourceKey.StockOpeningModule && context.SourceRecordId.HasValue)
+                    {
+                        <a class="wt-origin-link" href="@($"m/warehouse/opening-stock?opening={context.SourceRecordId}")">برگه موجودی اولیه</a>
+                    }
+                    else if (context.SourceModule == "Cheque" && context.SourceRecordId is Guid chequeId)
+                    {
+                        var label = context.SourceEvent switch
+                        {
+                            "Registration" => "چک · ثبت اولیه",
+                            "Settlement" => "چک · وصول / پاس",
+                            "Reversal" => "چک · برگشت / استرداد",
+                            _ => "برگه چک"
+                        };
+                        <AuthorizeView Policy="finance.cheques" Context="chequeAccess">
+                            <Authorized><a class="wt-origin-link" href="@($"m/finance/cheques?source={chequeId}")">@label</a></Authorized>
+                            <NotAuthorized><span>@label</span></NotAuthorized>
+                        </AuthorizeView>
+                    }
+                    else if (context.SourceModule == AccountingSourceKey.GoodsModule)
+                    {
+                        var invoice = context.SourceEvent == "Invoice";
+                        var route = invoice ? "m/finance/sales-invoices" : "m/warehouse/issues";
+                        <a class="wt-origin-link" href="@($"{route}?source={context.SourceRecordId}")">@(invoice ? "فاکتور فروش" : "حواله خروج")</a>
+                    }
+                    else if (context.SourceModule == AccountingSourceKey.PurchaseModule && context.SourceRecordId is Guid source && context.SourceEvent is "Invoice" or "Receipt")
+                    {
+                        var invoice = context.SourceEvent == "Invoice";
+                        var path = invoice ? "m/finance/purchase-invoices" : "m/warehouse/receipts";
+                        <a class="wt-origin-link" href="@($"{path}?source={source}")">@(invoice ? "فاکتور خرید" : "حواله ورود خرید")</a>
+                    }
+                    else
+                    {
+                        <span>—</span>
+                    }
+            </MudTd>
+            <MudTd DataLabel="شماره">@context.Number</MudTd>
+            <MudTd DataLabel="تاریخ"><bdi dir="ltr">@Persian.DocumentStamp(context.DocumentDate, context.CreatedAt)</bdi></MudTd>
+            <MudTd DataLabel="شرح">@context.Description</MudTd>
+            <MudTd DataLabel="جمع بدهکار (تومان)">@Money(context.Lines.Sum(x => x.Debit))</MudTd>
+            <MudTd DataLabel="جمع بستانکار (تومان)">@Money(context.Lines.Sum(x => x.Credit))</MudTd>
+            <MudTd DataLabel="وضعیت">
+                <MudChip T="string" Size="Size.Small" Color="@(context.Status == VoucherStatus.Posted ? Color.Success : Color.Warning)">
+                    @(context.Status == VoucherStatus.Posted ? "قطعی" : "پیش‌نویس")
+                </MudChip>
+            </MudTd>
+            <MudTd DataLabel="عملیات" Class="wt-actions-cell"><div class="wt-row-actions">
+                
+                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => ShowDetails(context))">مشاهده</MudButton>
+                    @if (context.Status == VoucherStatus.Draft && CanEditYear)
+                    {
+                        @if (context.SourceModule is not (AccountingSourceKey.SalesInvoiceModule or AccountingSourceKey.StockOpeningModule or AccountingSourceKey.PurchaseModule or AccountingSourceKey.GoodsModule))
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                       OnClick="@(() => Edit(context))">ویرایش</MudButton>
+                        }
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Success"
+                                   OnClick="@(() => Post(context))">قطعی‌کردن</MudButton>
+                        @if (context.SourceModule is not (AccountingSourceKey.StockOpeningModule or AccountingSourceKey.PurchaseModule or AccountingSourceKey.GoodsModule))
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
+                                       OnClick="@(() => Remove(context))">حذف</MudButton>
+                        }
+                    }
+            </div></MudTd>
+        </RowTemplate>
+        <NoRecordsContent>در این شرکت و سال مالی هنوز سندی ثبت نشده است.</NoRecordsContent>
+        <PagerContent><MudTablePager RowsPerPageString="تعداد در صفحه" InfoFormat="{first_item}-{last_item} از {all_items}" /></PagerContent>
+    </MudTable>
+}
+
+@code {
+    private string _gridQuery = "";
+    private async Task RefreshGrid()
+    {
+        if (_busy) return;
+        _busy = true;
+        try { await Load(); }
+        catch (Exception) { Toast.Error("بازخوانی انجام نشد. دوباره تلاش کنید."); }
+        finally { _busy = false; }
+    }
+
+    [SupplyParameterFromQuery] public Guid? Opening { get; set; }
+    private IEnumerable<AccountingVoucher> VisibleVouchers => _items.Where(x => Opening == null ||
+        (x.SourceModule == AccountingSourceKey.StockOpeningModule && x.SourceRecordId == Opening))
+        .Where(x => string.IsNullOrWhiteSpace(_gridQuery) || GridLookupBar.Matches(_gridQuery,
+            $"{x.Number} {Persian.Date(x.DocumentDate)} {x.Description} {x.Lines.Sum(l => l.Debit)} {(x.Status == VoucherStatus.Posted ? "قطعی" : "پیش‌نویس")}"))
+        .OrderByDescending(x => x.DocumentDate).ThenByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id);
+
+    [CascadingParameter] private WorkspaceHeader? _workspace { get; set; }
+    private IEnumerable<WotalSearchOption<Guid?>> VoucherPersonOptions =>
+        _persons.Select(p => new WotalSearchOption<Guid?>((Guid?)p.Id, $"{p.Code} — {p.Name}"));
+
+    
+    private List<FiscalYear> _years = new();
+    private List<AccountingAccount> _accounts = new();
+    private List<Person> _persons = new();
+    private List<AccountingVoucher> _items = new();
+    private Guid _companyId => WorkContext.CompanyId ?? Guid.Empty;
+    private Guid _yearId => WorkContext.FiscalYearId ?? Guid.Empty;
+    private VoucherEditInput _edit = new();
+    private bool _busy;
+
+    private bool CanEditYear => _yearId != Guid.Empty && _years.Any(x => x.Id == _yearId && !x.IsClosed);
+    private static string Money(decimal amount) => MoneyAmount.FormatNumber(amount);
+    private decimal TotalDebit => _edit.Lines.Sum(x => x.Debit);
+    private decimal TotalCredit => _edit.Lines.Sum(x => x.Credit);
+    private IEnumerable<AccountingAccount> PostingAccounts => _accounts
+        .Where(x => x.IsActive && AccountCatalogService.GetLevel(x, _accounts) == 3);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _years = _companyId == Guid.Empty ? new() : await Vouchers1.FiscalYearsAsync(_companyId);
+        _accounts = _companyId == Guid.Empty ? new() : await Vouchers1.AccountsAsync(_companyId);
+        _persons = _companyId == Guid.Empty ? new() : await Vouchers1.CompanyPersonsAsync(_companyId);
+        await Load();
+    }
+
+    private async Task Load() => _items = _yearId == Guid.Empty
+        ? new() : await Vouchers1.ListAsync(_companyId, _yearId);
+
+    private Task Create() => Edit(null);
+
+    private async Task Edit(AccountingVoucher? voucher)
+    {
+        if (_busy || !CanEditYear) return;
+        _busy = true;
+        try
+        {
+            if (voucher is null)
+            {
+                var year = _years.First(x => x.Id == _yearId);
+                var today = DateTime.Today;
+                _edit = new VoucherEditInput
+                {
+                    CompanyId = _companyId, FiscalYearId = _yearId,
+                    DocumentDate = today >= year.StartDate.Date && today <= year.EndDate.Date
+                        ? today : year.StartDate.Date,
+                    Lines = new() { new VoucherLineInput(), new VoucherLineInput() }
+                };
+            }
+            else
+            {
+                var latest = await Vouchers1.FindAsync(_companyId, _yearId, voucher.Id);
+                if (latest is null || latest.Status != VoucherStatus.Draft)
+                {
+                    Toast.Error("سند پیش‌نویس پیدا نشد یا قبلاً قطعی شده است.");
+                    return;
+                }
+                _edit = AccountingVoucherService.ToInput(latest);
+            }
+            Func<Task<bool>> save = async () =>
+            {
+                var (id, error) = await Vouchers1.SaveDraftAsync(_edit);
+                if (error is not null) { Toast.Error(error, 6500); return false; }
+                _edit.Id = id;
+                return true;
+            };
+            var dialog = await Dialogs.ShowAsync<EditDialog>(voucher is null ? "سند حسابداری جدید" : "ویرایش پیش‌نویس",
+                new DialogParameters<EditDialog>
+                {
+                    { x => x.Body, Form() },
+                    { x => x.OnSave, save },
+                    { x => x.DialogClass, "wt-voucher-dialog" },
+                    { x => x.SaveText, "ذخیره پیش‌نویس" }
+                },
+                new DialogOptions { MaxWidth = MaxWidth.ExtraLarge, FullWidth = true });
+            if ((await dialog.Result) is { Canceled: false })
+            {
+                await Load();
+                Toast.Success("پیش‌نویس سند ذخیره شد.");
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    // فقط چیدمان فرم اصلاح شده است؛ ذخیره و قطعی‌کردن همچنان در سرویس اصلی انجام می‌شود.
+    private RenderFragment Form() => @<div class="wt-voucher-editor" dir="rtl">
+        <div class="wt-voucher-editor__meta">
+            <div class="wt-voucher-editor__field">
+                <MudTextField T="string" Value="@(_workspace?.Company ?? "—")"
+                              Label="شرکت" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </div>
+            <div class="wt-voucher-editor__field">
+                <MudTextField T="string" Value="@(_years.FirstOrDefault(x => x.Id == _yearId)?.Title ?? "—")"
+                              Label="سال مالی" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </div>
+            <div class="wt-voucher-editor__field">
+                <JalaliDatePicker Label="تاریخ سند" Value="_edit.DocumentDate"
+                                  ValueChanged="@((DateTime? date) => _edit.DocumentDate = date ?? _edit.DocumentDate)" />
+            </div>
+            <div class="wt-voucher-editor__field">
+                <MudTextField @bind-Value="_edit.Number" Label="شماره سند (خالی = خودکار)"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </div>
+            <div class="wt-voucher-editor__field wt-voucher-editor__status">
+                <MudText Typo="Typo.caption">وضعیت</MudText>
+                <MudChip T="string" Size="Size.Small" Color="Color.Warning">پیش‌نویس</MudChip>
+            </div>
+        </div>
+        <div class="wt-voucher-editor__description">
+            <MudTextField @bind-Value="_edit.Description" Label="شرح سند" Lines="1"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </div>
+        <div class="wt-voucher-editor__line-toolbar">
+            <MudText Typo="Typo.subtitle2">ردیف‌های سند</MudText>
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Add" OnClick="AddLine">افزودن ردیف</MudButton>
+        </div>
+        <div class="wt-voucher-editor__lines" role="group" aria-label="ردیف‌های سند حسابداری">
+            <div class="wt-voucher-editor__line-head" aria-hidden="true">
+                <span>حساب معین</span><span>تفصیلی شخص</span><span>شرح ردیف</span>
+                <span>بدهکار</span><span>بستانکار</span><span>عملیات</span>
+            </div>
+            @foreach (var line in _edit.Lines.ToList())
+            {
+                <div class="wt-voucher-editor__line" @key="line">
+                    <div class="wt-voucher-editor__cell">
+                        <span class="wt-voucher-editor__mobile-label">حساب معین</span>
+                        <AccountingAccountPicker Items="@PostingAccounts" Chart="_accounts"
+                                          @bind-Value="line.AccountId" Label="حساب معین" />
+                    </div>
+                    <div class="wt-voucher-editor__cell">
+                        <span class="wt-voucher-editor__mobile-label">تفصیلی شخص</span>
+                        <WotalSearchCombo TValue="Guid?" Items="@VoucherPersonOptions"
+                                          @bind-Value="line.PersonId" Label="تفصیلی (اختیاری)" Clearable="true" />
+                    </div>
+                    <div class="wt-voucher-editor__cell">
+                        <span class="wt-voucher-editor__mobile-label">شرح</span>
+                        <MudTextField @bind-Value="line.Description" Label="شرح ردیف"
+                                      Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    </div>
+                    <div class="wt-voucher-editor__cell wt-voucher-editor__amount">
+                        <span class="wt-voucher-editor__mobile-label">بدهکار</span>
+                        <MudTextField Class="wt-grouped-number" T="decimal" @bind-Value="line.Debit" Label="بدهکار (تومان)"
+                                         InputMode="@(InputMode.@decimal)" Culture="@System.Globalization.CultureInfo.InvariantCulture" Format="N0" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    </div>
+                    <div class="wt-voucher-editor__cell wt-voucher-editor__amount">
+                        <span class="wt-voucher-editor__mobile-label">بستانکار</span>
+                        <MudTextField Class="wt-grouped-number" T="decimal" @bind-Value="line.Credit" Label="بستانکار (تومان)"
+                                         InputMode="@(InputMode.@decimal)" Culture="@System.Globalization.CultureInfo.InvariantCulture" Format="N0" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    </div>
+                    <div class="wt-voucher-editor__cell wt-voucher-editor__delete">
+                        <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Color="Color.Error"
+                                       Size="Size.Small" OnClick="@(() => RemoveLine(line))"
+                                       aria-label="حذف ردیف" />
+                    </div>
+                </div>
+            }
+        </div>
+        <div class="wt-voucher-editor__totals">
+            <div><span>جمع بدهکار (تومان)</span><strong>@Money(TotalDebit)</strong></div>
+            <div><span>جمع بستانکار (تومان)</span><strong>@Money(TotalCredit)</strong></div>
+            <div class="wt-voucher-editor__balance @(TotalDebit == TotalCredit ? "wt-voucher-editor__balance--ok" : "wt-voucher-editor__balance--error")">
+                @(TotalDebit == TotalCredit ? "سند تراز است" : $"اختلاف: {Money(TotalDebit - TotalCredit)}")
+            </div>
+        </div>
+        <MudText Typo="Typo.caption" Class="wt-voucher-editor__help">
+            پیش‌نویس حتی با اختلاف قابل ذخیره است. قطعی‌کردن سند پس از ذخیره، از فهرست اسناد انجام می‌شود.
+        </MudText>
+    </div>;
+
+    private void AddLine() => _edit.Lines.Add(new VoucherLineInput());
+    private void RemoveLine(VoucherLineInput line) => _edit.Lines.Remove(line);
+
+    private async Task ShowDetails(AccountingVoucher voucher)
+    {
+        var latest = await Vouchers1.FindAsync(_companyId, _yearId, voucher.Id);
+        if (latest is null) { Toast.Error("سند پیدا نشد."); return; }
+        var parameters = new DialogParameters<VoucherDetailsDialog>
+        {
+            { x => x.Voucher, latest }, { x => x.Accounts, _accounts }, { x => x.Persons, _persons }
+        };
+        await Dialogs.ShowAsync<VoucherDetailsDialog>($"سند شماره {latest.Number}", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true });
+    }
+
+    private async Task Post(AccountingVoucher voucher)
+    {
+        if (_busy || !CanEditYear) return;
+        if (await Dialogs.ShowMessageBoxAsync("قطعی‌کردن سند",
+            $"سند شماره {voucher.Number} قطعی شود؟ پس از آن ویرایش و حذف مستقیم مجاز نیست.",
+            yesText: "قطعی‌کردن", cancelText: "انصراف") != true) return;
+        _busy = true;
+        try
+        {
+            var error = await Vouchers1.PostAsync(_companyId, _yearId, voucher.Id);
+            if (error is not null) Toast.Error(error, 6500);
+            else { await Load(); Toast.Success("سند قطعی شد."); }
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task Remove(AccountingVoucher voucher)
+    {
+        if (_busy || !CanEditYear) return;
+        var confirmation = voucher.SourceModule == AccountingSourceKey.SalesInvoiceModule
+            ? $"پیش‌نویس سند شماره {voucher.Number} و فاکتور فروش مرتبط با آن حذف شوند؟"
+            : $"پیش‌نویس سند شماره {voucher.Number} حذف شود؟";
+        if (await Dialogs.ShowMessageBoxAsync("حذف پیش‌نویس", confirmation,
+            yesText: "حذف", cancelText: "انصراف") != true)
+            return;
+        _busy = true;
+        try
+        {
+            var error = await Vouchers1.DeleteDraftAsync(_companyId, _yearId, voucher.Id);
+            if (error is not null) Toast.Error(error);
+            else { await Load(); Toast.Success("پیش‌نویس حذف شد."); }
+        }
+        finally { _busy = false; }
+    }
+}

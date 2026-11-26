@@ -1,0 +1,64 @@
+.account-results {
+    margin-block-start: .65rem;
+    border: 1px solid var(--mud-palette-divider);
+    border-radius: .65rem;
+    overflow: hidden;
+}
+
+.account-result {
+    display: grid;
+    grid-template-columns: 4.5rem minmax(0, 1.05fr) minmax(0, .95fr) minmax(0, 1.1fr) minmax(0, 1.35fr);
+    align-items: start;
+    gap: .55rem;
+    width: 100%;
+    padding: .55rem .75rem;
+    text-align: start;
+    font: inherit;
+    font-size: .85rem;
+    color: var(--mud-palette-text-primary);
+    background: transparent;
+    border: 0;
+    overflow-wrap: anywhere;
+}
+
+button.account-result {
+    cursor: pointer;
+    border-block-start: 1px solid var(--mud-palette-divider);
+}
+
+.account-heading, .account-title {
+    font-weight: 700;
+}
+
+.account-heading, .account-active, button.account-result:hover {
+    background: var(--mud-palette-action-default-hover);
+}
+
+button.account-result:focus-visible, .account-active {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: -2px;
+}
+
+.account-code {
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 600px) {
+    .account-heading {
+        display: none;
+    }
+
+    .account-result {
+        grid-template-columns: max-content minmax(0, 1fr);
+        gap: .18rem .6rem;
+        padding: .65rem;
+    }
+
+    .account-type, .account-description, .account-usages {
+        grid-column: 1 / -1;
+    }
+
+    .account-description, .account-usages {
+        color: var(--mud-palette-text-secondary);
+    }
+}

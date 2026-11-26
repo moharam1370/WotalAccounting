@@ -1,0 +1,58 @@
+@font-face { font-family:'Vazirmatn'; src:url('fonts/Vazirmatn-Regular.ttf') format('truetype'); font-weight:100 500; font-display:swap; }
+@font-face { font-family:'Vazirmatn'; src:url('fonts/Vazirmatn-Bold.ttf') format('truetype'); font-weight:600 900; font-display:swap; }
+html, body, body * { font-family:'Vazirmatn', Tahoma, sans-serif !important; }
+.ltr-input input { direction: ltr; text-align: left; }
+/* تقویم شمسی: dialog بومی مرورگر در top-layer است؛
+   دیالوگ MudBlazor، اسکرول و backdrop-filter روی اندازه/موقعیت آن اثر ندارند. */
+.jde-modal {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(340px, calc(100vw - 24px));
+    max-width: none;
+    height: fit-content;
+    max-height: calc(100dvh - 24px);
+    box-sizing: border-box;
+    overflow-x: hidden;
+    overflow-y: auto;
+    background: #fff;
+    color: #222;
+    border: 1px solid #e3e3e8;
+    border-radius: 14px;
+    padding: 14px;
+    box-shadow: 0 12px 40px rgba(0,0,0,.28);
+}
+.jde-modal:not([open]) { display: none; }
+.jde-modal::backdrop { background: rgba(0,0,0,.25); }
+.jde-head { display:flex; align-items:center; justify-content:space-between; height:36px; margin-bottom:8px; }
+.jde-title { border:0; background:transparent; font:inherit; font-size:1.05rem; font-weight:600; padding:4px 10px; border-radius:8px; cursor:pointer; color:inherit; }
+.jde-nav { border:0; background:transparent; width:34px; height:34px; border-radius:8px; cursor:pointer; color:inherit; font-size:.8rem; }
+.jde-title:hover, .jde-nav:hover, .jde-link:hover, .jde-day:hover, .jde-cell:hover { background:color-mix(in srgb, var(--mud-palette-primary) 12%, white); }
+.jde-body { height:276px; }
+.jde-days { display:grid; grid-template-columns:repeat(7,1fr); grid-template-rows:32px repeat(6,40px); justify-items:center; align-items:center; }
+.jde-wd { font-size:.8rem; color:#8a8a96; }
+.jde-day { position:relative; width:36px; height:36px; border-radius:50%; border:2px solid transparent; background:transparent; cursor:pointer; font:inherit; font-size:.95rem; color:inherit; padding:0; }
+.jde-day.out { color:#b5b5bf; }
+.jde-day.fri { color:#d32f2f; }
+.jde-day.today { border-color:var(--mud-palette-primary); }
+.jde-grid { display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(4,1fr); gap:6px; height:100%; }
+.jde-cell { border:0; border-radius:10px; background:transparent; cursor:pointer; font:inherit; font-size:1rem; color:inherit; }
+.jde-cell.today { box-shadow:inset 0 0 0 2px var(--mud-palette-primary); }
+.jde-day.sel, .jde-cell.sel, .jde-day.sel:hover, .jde-cell.sel:hover { background:var(--mud-palette-primary); color:#fff; }
+.jde-dot { position:absolute; bottom:2px; left:50%; transform:translateX(-50%); width:5px; height:5px; border-radius:50%; background:var(--mud-palette-secondary); }
+.jde-foot { display:flex; justify-content:space-between; margin-top:8px; }
+.jde-link { border:0; background:transparent; font:inherit; color:var(--mud-palette-primary); cursor:pointer; padding:6px 12px; border-radius:8px; font-weight:600; }
+
+/* Update 20.2 — calendar: strong selected-day contrast and Friday in red, independent of theme. */
+.jde-modal .jde-wd--fri { color:#c62828; font-weight:800; }
+.jde-modal .jde-day.fri:not(.sel) { color:#c62828; }
+.jde-modal .jde-day.sel,
+.jde-modal .jde-day.sel.fri,
+.jde-modal .jde-day.sel.today { background:var(--mud-palette-primary, #0284c7); color:#fff; font-weight:800; text-shadow:0 1px 1px rgba(0,0,0,.22); }
+.jde-modal .jde-day.today:not(.sel) { font-weight:800; }
+.jde-modal .jde-day.today.sel { border-color:#fff; box-shadow:0 0 0 2px var(--mud-palette-primary, #0284c7); }
+
+/* Column headings for RTL grids, including sortable headings. */
+html body table thead tr > th { text-align: center !important; }
+html body table thead th .column-header,
+html body table thead th .mud-table-sort-label { justify-content: center; }

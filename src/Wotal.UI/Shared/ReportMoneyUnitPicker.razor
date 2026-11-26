@@ -1,0 +1,16 @@
+@using Wotal.SharedKernel
+
+<WotalSearchCombo TValue="MoneyUnit" Items="@MoneyUnitOptions" Value="Value"
+                  ValueChanged="ValueChanged" Label="@Label" />
+
+@code {
+    private static readonly WotalSearchOption<MoneyUnit>[] MoneyUnitOptions =
+    [
+        new(MoneyUnit.Toman, "تومان"),
+        new(MoneyUnit.Rial, "ریال")
+    ];
+
+    [Parameter] public MoneyUnit Value { get; set; } = MoneyUnit.Toman;
+    [Parameter] public EventCallback<MoneyUnit> ValueChanged { get; set; }
+    [Parameter] public string Label { get; set; } = "واحد مبلغ در خروجی";
+}

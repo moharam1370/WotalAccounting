@@ -1,0 +1,75 @@
+@inherits SalesPanelBase
+@using Wotal.Warehouse.Services
+@using Wotal.Warehouse.Domain
+@inject WotalToastService Toast
+
+@inject IDialogService Dialogs
+
+<div class="catalog-editor" dir="rtl">
+    <MudTextField T="string" @bind-Value="_title" Disabled="_busy" Label="عنوان خدمت" MaxLength="150" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    <MudTextField T="decimal?" @bind-Value="_fee" Disabled="_busy" Label="تعرفه (تومان)" Class="wt-grouped-number" Format="#,##0" Culture="@System.Globalization.CultureInfo.InvariantCulture" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    <div class="catalog-actions">
+        <MudButton OnClick="Save" Color="Color.Primary" Variant="Variant.Filled" Disabled="_busy">@(_editing == null ? "ثبت خدمت" : "ذخیره تغییرات")</MudButton>
+        @if (_editing != null) { <MudButton OnClick="Clear" Disabled="_busy">انصراف</MudButton> }
+    </div>
+</div>
+<MudTable T="SaleCatalogService" Items="_rows" Breakpoint="Breakpoint.Sm" Dense="true" Hover="true">
+    <HeaderContent><MudTh>عنوان خدمت</MudTh><MudTh Style="text-align:center">تعرفه (تومان)</MudTh><MudTh Style="text-align:center">عملیات</MudTh></HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="عنوان خدمت">@context.Title</MudTd>
+        <MudTd DataLabel="تعرفه (تومان)" Style="font-family:'Samim FD';text-align:center">@MoneyAmount.FormatNumber(context.Fee)</MudTd>
+        <MudTd DataLabel="عملیات" Style="text-align:center">
+            <MudButton Size="Size.Small" Color="Color.Primary" Disabled="_busy" OnClick="() => Edit(context)">ویرایش</MudButton>
+            <MudButton Size="Size.Small" Color="Color.Error" Disabled="_busy" OnClick="() => Delete(context)">حذف</MudButton>
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>هنوز خدمتی برای این شرکت تعریف نشده است.</NoRecordsContent>
+</MudTable>
+@code {
+    private string? _title;
+    private decimal? _fee;
+    private bool _busy;
+    private List<SaleCatalogService> _rows = [];
+    protected override async Task OnInitializedAsync()
+    {
+        using var scope = BeginOperation();
+        _rows = await scope.ServiceProvider.GetRequiredService<GoodsSaleService>().CatalogAsync();
+    }
+
+    private SaleCatalogService? _editing;
+    private void Edit(SaleCatalogService row) { _editing = row; _title = row.Title; _fee = row.Fee; }
+    private void Clear() { _editing = null; _title = null; _fee = null; }
+
+    private async Task Delete(SaleCatalogService row)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            if (await Dialogs.ShowMessageBoxAsync("حذف خدمت", $"«{row.Title}» از فهرست خدمات حذف شود؟", yesText: "حذف", cancelText: "انصراف") != true) return;
+            using var scope = BeginOperation();
+            var sales = scope.ServiceProvider.GetRequiredService<GoodsSaleService>();
+            var error = await sales.DeleteServiceAsync(row.Id, row.RowStamp);
+            _rows = await sales.CatalogAsync();
+            if (error != null) Toast.Error(error);
+            else if (_editing?.Id == row.Id) Clear();
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task Save()
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            using var scope = BeginOperation();
+            var sales = scope.ServiceProvider.GetRequiredService<GoodsSaleService>();
+            var error = await sales.DefineServiceAsync(_title, _fee, _editing?.Id, _editing?.RowStamp);
+            _rows = await sales.CatalogAsync();
+            if (error != null) { Toast.Error(error); return; }
+            Clear();
+        }
+        finally { _busy = false; }
+    }
+}

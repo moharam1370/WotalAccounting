@@ -1,0 +1,121 @@
+@using Wotal.Warehouse.Domain
+@using Wotal.Warehouse.Services
+
+<MudDialog Class="wt-stock-dialog">
+    <DialogContent>
+        <MudForm @ref="_form">
+            <div class="purchase-header">
+                <WotalSearchCombo TValue="Guid" Items="SupplierOptions" @bind-Value="_supplier" Label="تأمین‌کننده" Required="true" />
+                <JalaliDatePicker @bind-Value="_date" Label="تاریخ فاکتور" ClearValueOnInvalidText="true" />
+                <MudTextField T="string" @bind-Value="_code" Label="شماره فاکتور" Placeholder="شماره‌گذاری خودکار" MaxLength="20" Margin="Margin.Dense" Variant="Variant.Outlined" />
+            </div>
+                <div class="wt-stock-dialog__line-toolbar">
+                    <MudText Typo="Typo.subtitle2">اقلام خرید</MudText>
+                    <MudButton Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                               Disabled="_saving" OnClick="() => _lines.Add(new StockOpeningLineInput())">افزودن ردیف</MudButton>
+                </div>
+                <div class="wt-stock-dialog__lines">
+                    @foreach (var line in _lines)
+                    {
+                        <div class="wt-stock-dialog__line @(_lines.Count > 1 ? "wt-stock-dialog__line--removable" : "")" @key="line">
+                            <div class="wt-stock-dialog__item">
+                                <WotalSearchCombo TValue="Guid" Items="ItemOptions" @bind-Value="line.ItemId"
+                                                  Label="کالا" Required="true" Disabled="_saving" />
+                            </div>
+                            @Amounts(line)
+                            @if (_lines.Count > 1)
+                            {
+                                <div class="wt-stock-dialog__remove">
+                                    <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Color="Color.Error"
+                                                   aria-label="حذف ردیف" Disabled="_saving" OnClick="() => _lines.Remove(line)" />
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+<div class="wt-freight-fields">
+                    <MudTextField Class="wt-grouped-number" T="decimal?" @bind-Value="_freight" Label="کرایه پیشنهادی حمل (تومان)" Format="#,##0" Culture="@System.Globalization.CultureInfo.InvariantCulture" InputMode="InputMode.numeric" Margin="Margin.Dense" Variant="Variant.Outlined" Disabled="_saving" />
+                    <MudTextField T="string" @bind-Value="_driver" Label="نام راننده (اختیاری)" MaxLength="120" Margin="Margin.Dense" Variant="Variant.Outlined" Disabled="_saving" />
+                </div>
+            <div class="purchase-summary">
+                <MudTextField Class="wt-grouped-number" T="decimal?" @bind-Value="_tax" InputMode="@(InputMode.@decimal)" Culture="@System.Globalization.CultureInfo.InvariantCulture" Format="#,##0" Label="مالیات فاکتور فروشنده (تومان)" Immediate="true"
+                    Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_saving" />
+                <span>جمع کالا: @MoneyAmount.FormatWithUnit(Total)</span>
+            </div>
+            <div class="wt-stock-dialog__total">
+                <span>قابل پرداخت به فروشنده (تومان)</span>
+                <strong>@MoneyAmount.FormatNumber(Total + (_tax is >= 0 and <= 999999999999999999m ? _tax.Value : 0))</strong>
+            </div>
+            <MudTextField T="string" @bind-Value="_notes" Label="توضیحات (اختیاری)" Lines="2" MaxLength="500"
+                          Disabled="_saving" Class="mt-2" Margin="Margin.Dense" Variant="Variant.Outlined" />
+            @if (_error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3">@_error</MudAlert>
+            }
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()" Disabled="_saving">انصراف</MudButton>
+        <MudButton OnClick="Save" Color="Color.Primary" Variant="Variant.Filled" Disabled="_saving">
+            ثبت فاکتور
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public PurchaseInvoiceService Service { get; set; } = default!;
+    [Parameter] public FiscalYear Year { get; set; } = default!;
+    [Parameter] public List<StockItem> Items { get; set; } = [];
+    [Parameter] public List<Person> Suppliers { get; set; } = [];
+    private readonly Guid _request = Guid.CreateVersion7();
+    private string? _code, _notes;
+    private decimal? _tax, _freight;
+    private string? _driver;
+    private MudForm _form = default!;
+    private Guid _supplier;
+    private DateTime? _date;
+    private bool _saving;
+    private string? _error;
+    private List<StockOpeningLineInput> _lines = [];
+
+    private IEnumerable<WotalSearchOption<Guid>> SupplierOptions =>
+        Suppliers.Select(x => new WotalSearchOption<Guid>(x.Id, x.Name));
+    private IEnumerable<WotalSearchOption<Guid>> ItemOptions =>
+        Items.Select(x => new WotalSearchOption<Guid>(x.Id, $"{Persian.Digits(x.Code)} — {x.Name}"));
+
+    private decimal Total => _lines.Sum(line =>
+        line.Quantity is > 0 and <= 999_999_999.999m && line.UnitCostToman is >= 0 and <= 999_999_999_999m
+            ? Math.Round(line.Quantity.Value * line.UnitCostToman.Value, 0, MidpointRounding.AwayFromZero) : 0);
+
+    private RenderFragment Amounts(StockOpeningLineInput line) => @<div class="wt-stock-dialog__amounts">
+        <MudTextField Class="wt-grouped-number" T="decimal?" @bind-Value="line.Quantity" Immediate="true" InputMode="@(InputMode.@decimal)" Culture="@System.Globalization.CultureInfo.InvariantCulture" Format="#,##0.###"
+                         Label="تعداد" Required="true" RequiredError="تعداد را وارد کنید."
+                         Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_saving" />
+        <MudTextField Class="wt-grouped-number" T="decimal?" @bind-Value="line.UnitCostToman" Immediate="true" InputMode="@(InputMode.@decimal)" Culture="@System.Globalization.CultureInfo.InvariantCulture" Format="#,##0"
+                         Label="بهای واحد (تومان)" Required="true" RequiredError="بهای واحد را وارد کنید."
+                         Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_saving" />
+    </div>;
+
+    protected override void OnInitialized()
+    {
+        _date = DateTime.Today >= Year.StartDate && DateTime.Today <= Year.EndDate ? DateTime.Today : Year.StartDate.Date;
+        _lines = [new()];
+    }
+
+    private async Task Save()
+    {
+        if (_saving) return;
+
+        _saving = true;
+        _error = null;
+        try
+        {
+            await _form.ValidateAsync();
+            if (!_form.IsValid) return;
+            _error = await Service.SaveAsync(_request, _supplier, _date, _code, _lines, _tax ?? 0, _notes, _freight ?? 0, _driver);
+            if (_error is null) Dialog.Close(DialogResult.Ok(_supplier));
+        }
+        finally { _saving = false; }
+    }
+}

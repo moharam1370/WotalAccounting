@@ -1,0 +1,162 @@
+@inherits SalesPanelBase
+@using Wotal.Finance.Domain
+@using Wotal.Finance.Services
+@using Wotal.Warehouse.Services
+@inject IDialogService Dialogs
+@inject WotalToastService Toast
+<MudDialog>
+<DialogContent>
+<div class="invoice-cheques" dir="rtl">
+@if (FromLedger)
+{
+    <MudTable T="LinkedInvoice" Items="_links" Dense="true" Breakpoint="Breakpoint.Sm">
+        <HeaderContent><MudTh>فاکتور</MudTh><MudTh>تخصیص اولیه (تومان)</MudTh></HeaderContent>
+        <RowTemplate><MudTd DataLabel="فاکتور">@Persian.Digits(context.Code)</MudTd><MudTd DataLabel="تخصیص اولیه">@MoneyAmount.FormatNumber(context.Amount)</MudTd></RowTemplate>
+        <NoRecordsContent>در سال مالی انتخابی فاکتور مرتبطی وجود ندارد.</NoRecordsContent>
+    </MudTable>
+}
+else if (_invoice != null)
+{
+    <MudText Typo="Typo.subtitle1">فاکتور @Persian.Digits(_invoice.Number) · @MoneyAmount.FormatWithUnit(_invoice.Total)</MudText>
+    <MudTable T="InvoiceChequeAllocation" Items="_rows" Dense="true" Breakpoint="Breakpoint.Sm">
+        <HeaderContent><MudTh>شماره چک</MudTh><MudTh>سررسید</MudTh><MudTh>مبلغ چک</MudTh><MudTh>سهم فاکتور</MudTh><MudTh>وضعیت</MudTh><MudTh>عملیات</MudTh></HeaderContent>
+        <RowTemplate><MudTd DataLabel="شماره چک">@Persian.Digits(context.Cheque.ChequeNumber)</MudTd>
+            <MudTd DataLabel="سررسید">@Persian.Date(context.Cheque.DueDate)</MudTd>
+            <MudTd DataLabel="مبلغ چک">@MoneyAmount.FormatNumber(context.Cheque.AmountToman)</MudTd>
+            <MudTd DataLabel="سهم فاکتور">@MoneyAmount.FormatNumber(context.Amount)</MudTd>
+            <MudTd DataLabel="وضعیت">@ChequeLabels.Status(context.Cheque.Status)</MudTd>
+            <MudTd DataLabel="عملیات">
+                @if (_editing == context.Id)
+                {
+                    <MudTextField T="decimal?" @bind-Value="_share" Label="سهم فاکتور (تومان)" Format="#,##0" Class="wt-grouped-number" Culture="@System.Globalization.CultureInfo.InvariantCulture" Disabled="_busy" />
+                    <MudButton Disabled="@(_busy || !_share.HasValue)" OnClick="@(() => Correct(context, false))">ذخیره</MudButton>
+                    <MudButton Disabled="_busy" OnClick="@(() => { _editing = null; })">انصراف</MudButton>
+                }
+                else
+                {
+                    <MudButton Disabled="@(_busy || !InvoiceChequeService.IsEffective(context.Cheque.Status))" OnClick="@(() => { _editing = context.Id; _share = context.Amount; })">ویرایش سهم</MudButton>
+                    <MudButton Color="Color.Error" Disabled="_busy" OnClick="@(() => Correct(context, true))">حذف تخصیص</MudButton>
+                }
+            </MudTd></RowTemplate>
+        <NoRecordsContent>هنوز چکی به این فاکتور تخصیص نیافته است.</NoRecordsContent>
+    </MudTable>
+    <p>در جریان: @MoneyAmount.FormatWithUnit(Pending) · وصول / پاس: @MoneyAmount.FormatWithUnit(Settled)</p>
+    @if (Remaining > 0 && Pending + Settled > 0)
+    {
+        <MudText Typo="Typo.body2" Color="Color.Warning">بخشی از مبلغ فاکتور با چک پوشش داده شده است.</MudText>
+    }
+    <strong>مانده پس از تخصیص چک: @MoneyAmount.FormatWithUnit(Remaining)</strong>
+    @if (Remaining > 0)
+    {
+        <MudGrid Class="mt-2" Spacing="2">
+            <MudItem xs="12" sm="7"><WotalSearchCombo TValue="Guid?" Label="چک طرف حساب · مانده قابل تخصیص" Items="Options" Value="_selected" ValueChanged="Select" Disabled="_busy" /></MudItem>
+            <MudItem xs="12" sm="5"><MudTextField T="decimal?" @bind-Value="_amount" Class="wt-grouped-number" Label="سهم این فاکتور (تومان)" Format="#,##0" Culture="@System.Globalization.CultureInfo.InvariantCulture" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_busy" /></MudItem>
+        </MudGrid>
+        <MudButton Color="Color.Primary" Disabled="@(_busy || !_selected.HasValue)" OnClick="Assign">ثبت تخصیص</MudButton>
+        <MudButton Disabled="_busy" OnClick="CreateCheque">ثبت چک جدید</MudButton>
+    }
+}
+</div>
+</DialogContent>
+<DialogActions><MudButton OnClick="() => Dialog.Close()" Disabled="_busy">بستن</MudButton></DialogActions>
+</MudDialog>
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public Guid Id { get; set; }
+    [Parameter] public bool Sale { get; set; }
+    [Parameter] public bool FromLedger { get; set; }
+    private InvoiceChequeInfo? _invoice;
+    private List<LinkedInvoice> _links = [];
+    private List<InvoiceChequeAllocation> _rows = [];
+    private List<ChequeChoice> _choices = [];
+    private Guid? _selected;
+    private decimal? _amount;
+    private bool _busy;
+    private decimal Pending => _rows.Where(x => ChequeLabels.IsOutstanding(x.Cheque.Status)).Sum(x => x.Amount);
+    private decimal Settled => _rows.Where(x => x.Cheque.Status is ChequeStatus.Collected or ChequeStatus.Cleared).Sum(x => x.Amount);
+    private decimal Remaining => (_invoice?.Total ?? 0) - (_invoice?.Cash ?? 0) - Pending - Settled;
+    private IEnumerable<WotalSearchOption<Guid?>> Options => _choices.Select(x =>
+        new WotalSearchOption<Guid?>(x.Id, $"{Persian.Digits(x.Number)} · {MoneyAmount.FormatWithUnit(x.Available)}"));
+    private void Select(Guid? id)
+    {
+        _selected = id;
+        _amount = _choices.FirstOrDefault(x => x.Id == id) is { } choice ? Math.Min(Remaining, choice.Available) : null;
+    }
+    private InvoiceChequeService Service(IServiceProvider provider) => new(provider.GetRequiredService<IWotalDb>(), Current);
+    protected override async Task OnInitializedAsync() => await Load();
+    private async Task Load()
+    {
+        using var scope = BeginOperation();
+        var service = Service(scope.ServiceProvider);
+        if (FromLedger) { _links = await service.LinkedAsync(Id, Sale); return; }
+        _invoice = await service.InvoiceAsync(Id,Sale);
+        if (_invoice == null) { Toast.Error("فاکتور پیدا نشد."); return; }
+        _rows = await service.RowsAsync(Id,Sale);
+        _choices = (await service.ChoicesAsync(_invoice.Person,Sale)).Where(c => !_rows.Any(r => r.ChequeId == c.Id)).ToList();
+        Select(null);
+    }
+    private Guid? _editing;
+    private decimal? _share;
+    private async Task Correct(InvoiceChequeAllocation row, bool remove)
+    {
+        if (_busy || FromLedger || (!remove && !_share.HasValue)) return;
+        _busy = true;
+        try
+        {
+            if (remove && await Dialogs.ShowMessageBoxAsync("حذف تخصیص",
+                $"سهم چک شماره {Persian.Digits(row.Cheque.ChequeNumber)} از این فاکتور حذف شود؟",
+                yesText: "حذف تخصیص", cancelText: "انصراف") != true) return;
+            using var scope = BeginOperation();
+            var error = await Service(scope.ServiceProvider).CorrectAsync(Id, Sale, row.Id, row.RowStamp, remove ? null : _share);
+            if (error != null) Toast.Error(error);
+            else Toast.Success(remove ? "تخصیص حذف شد." : "سهم فاکتور اصلاح شد.");
+            _editing = null;
+            await Load();
+        }
+        catch (Exception) { _editing = null; Toast.Error("تغییر تأیید نشد."); await Load(); }
+        finally { _busy = false; }
+    }
+
+    private async Task Assign()
+    {
+        if (_busy || _selected is not Guid cheque || !_amount.HasValue) return;
+        _busy = true;
+        try
+        {
+            using var scope = BeginOperation();
+            var error = await Service(scope.ServiceProvider).AssignAsync(Id,Sale,cheque,_amount.Value);
+            await Load();
+            if (error != null) Toast.Error(error); else Toast.Success("تخصیص ثبت شد.");
+        }
+        catch (Exception) { Toast.Error("ثبت تأیید نشد. اطلاعات را بازخوانی کنید."); await Load(); }
+        finally { _busy = false; }
+    }
+    private async Task CreateCheque()
+    {
+        if (_busy || _invoice == null || Current.CompanyId is not Guid company) return;
+        _busy = true;
+        try
+        {
+            using var scope = BeginOperation();
+            var cheques = scope.ServiceProvider.GetRequiredService<FinanceChequeService>();
+            var direction = Sale ? ChequeDirection.Received : ChequeDirection.Issued;
+            var input = new ChequeEditInput { CompanyId = company, PersonId = _invoice.Person, Direction = direction,
+                Status = ChequeLabels.DefaultStatus(direction), AmountToman = Remaining };
+            var people = (await cheques.PersonsAsync(company)).Where(x => x.Id == input.PersonId)
+                .Select(x => new WotalSearchOption<Guid?>(x.Id,x.Name)).ToList();
+            var banks = (await cheques.BanksAsync()).Select(x => new WotalSearchOption<Guid?>(x.Id,x.Name)).ToList();
+            RenderFragment fields = @<ChequeFields Input="input" LockPerson="true" ChequePersonOptions="people" BankSearchOptions="banks" />;
+            async Task<bool> Save()
+            {
+                var (id,error) = await cheques.SaveAsync(input);
+                if (error != null) { Toast.Error(error); return false; }
+                input.Id = id;
+                return true;
+            }
+            var dialog = await Dialogs.ShowAsync<EditDialog>("ثبت چک در دفتر چک",new DialogParameters<EditDialog> {
+                { x => x.Body,fields }, { x => x.OnSave,(Func<Task<bool>>)Save }, { x => x.DialogClass,"wt-cheque-dialog" } });
+            if ((await dialog.Result) is { Canceled:false }) { await Load(); Select(input.Id); }
+        }
+        finally { _busy = false; }
+    }
+}

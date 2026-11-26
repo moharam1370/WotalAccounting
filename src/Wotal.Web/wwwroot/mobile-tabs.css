@@ -1,0 +1,62 @@
+.wt-mobile-tabs .mud-tab > .mud-icon-root {
+    display: none;
+}
+
+@media (max-width: 599.98px) {
+    .wt-mobile-tabs,
+    .wt-mobile-tabs .mud-tabs-tabbar,
+    .wt-mobile-tabs .mud-tabs-tabbar-content {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .wt-mobile-tabs .mud-tabs-tabbar-wrapper {
+        box-sizing: border-box;
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
+        width: 100%;
+        gap: 4px;
+        padding: 4px;
+        margin: 0;
+        transform: none !important;
+    }
+
+    /* Each standard MudBlazor tab is wrapped in a tooltip. */
+    .wt-mobile-tabs .mud-tabs-tabbar-wrapper > .mud-tooltip-root {
+        display: flex;
+        min-width: 0;
+    }
+
+    .wt-mobile-tabs .mud-tabs-scroll-button,
+    .wt-mobile-tabs .mud-tab-slider {
+        display: none;
+    }
+
+    .wt-mobile-tabs .mud-tab {
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0 !important;
+        min-height: 56px;
+        padding: 5px 2px;
+        border-block-end: 2px solid transparent;
+        flex-direction: column;
+        gap: 2px;
+        line-height: 1.35;
+        letter-spacing: normal;
+        font-size: 0.72rem;
+        border-radius: 10px;
+        overflow-wrap: anywhere;
+    }
+
+    .wt-mobile-tabs .mud-tab > .mud-icon-root {
+        display: inline-block;
+        margin: 0;
+        font-size: 1.25rem;
+    }
+
+    .wt-mobile-tabs .mud-tab.mud-tab-active {
+        background: var(--mud-palette-primary-hover);
+        border-block-end-color: var(--mud-palette-primary);
+    }
+}

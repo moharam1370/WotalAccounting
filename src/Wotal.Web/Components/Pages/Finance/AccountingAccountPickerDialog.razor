@@ -1,0 +1,146 @@
+@using Wotal.Finance.Domain
+@using Wotal.Finance.Services
+
+<MudDialog>
+    <DialogContent>
+        <MudTextField T="string" Value="_query" ValueChanged="Search" Immediate="true"
+                      AutoFocus="true" OnKeyDown="NavigateAsync" Label="جست‌وجوی حساب"
+                      Placeholder="کد، عنوان، نوع، توضیح یا کاربرد" Variant="Variant.Outlined"
+                      Margin="Margin.Dense" Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.Search" />
+        <div class="account-results" dir="rtl">
+            <div class="account-result account-heading" aria-hidden="true">
+                <span>کد</span><span>عنوان حساب</span><span>نوع حساب</span>
+                <span>توضیح کوتاه</span><span>کاربردها</span>
+            </div>
+            @for (int index = PageStart; index < Math.Min(PageStart + PageSize, _matches.Count); index++)
+            {
+                var row = _matches[index];
+                <button type="button" @key="row.Account.Id"
+                        class="account-result @(index == _active ? "account-active" : "")"
+                        aria-pressed="@(row.Account.Id == Selected ? "true" : "false")"
+                        @onclick="() => Choose(row.Account.Id)">
+                    <span class="account-code">@Persian.Digits(row.Account.Code)</span>
+                    <span class="account-title">@row.Account.Name</span>
+                    <span class="account-type">@row.Type</span>
+                    <span class="account-description">@(row.Account.Description ?? "—")</span>
+                    <span class="account-usages">@(row.Usages.Length == 0 ? "—" : row.Usages)</span>
+                </button>
+            }
+            @if (_matches.Count == 0)
+            {
+                <p class="pa-3" role="status">حسابی پیدا نشد.</p>
+            }
+        </div>
+        @if (_matches.Count > PageSize)
+        {
+            <div class="d-flex align-center justify-center mt-2">
+                <MudButton Size="Size.Small" Disabled="@(PageStart == 0)" OnClick="@(() => MoveTo(PageStart - PageSize))">قبلی</MudButton>
+                <MudText Typo="Typo.caption">@Persian.Num(PageStart + 1) تا @Persian.Num(Math.Min(PageStart + PageSize, _matches.Count)) از @Persian.Num(_matches.Count)</MudText>
+                <MudButton Size="Size.Small" Disabled="@(PageStart + PageSize >= _matches.Count)" OnClick="@(() => MoveTo(PageStart + PageSize))">بعدی</MudButton>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        @if (Clearable && Selected.HasValue)
+        {
+            <MudButton OnClick="@(() => Choose(null))">پاک کردن انتخاب</MudButton>
+        }
+        <MudButton OnClick="() => Dialog.Cancel()">انصراف</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public IReadOnlyList<AccountingAccount> Items { get; set; } = [];
+    [Parameter] public IReadOnlyCollection<AccountingAccount> Chart { get; set; } = [];
+    [Parameter] public Guid? Selected { get; set; }
+    [Parameter] public bool Clearable { get; set; }
+
+    private const int PageSize = 8;
+    private string _query = "";
+    private int _active;
+    private int PageStart => _active / PageSize * PageSize;
+    private IReadOnlyList<SearchRow> _rows = [];
+    private List<SearchRow> _matches = [];
+
+    protected override void OnInitialized()
+    {
+        var byId = Chart.ToDictionary(x => x.Id);
+        _rows = Items.OrderBy(x => x.Code.Length).ThenBy(x => x.Code, StringComparer.Ordinal)
+            .Select(account =>
+            {
+                int depth = AccountCatalogService.GetLevel(account, Chart);
+                var level = AccountCatalogService.LevelTitle(depth);
+                var nature = account.Nature switch
+                {
+                    AccountNature.Debit => "بدهکار",
+                    AccountNature.Credit => "بستانکار",
+                    _ => "دو ماهیتی"
+                };
+                var root = account;
+                for (int levelIndex = 1; levelIndex < depth && depth <= 3 &&
+                     root.ParentId is Guid parentId && byId.TryGetValue(parentId, out var parent); levelIndex++)
+                    root = parent;
+                return new SearchRow(account, $"{root.Name} · {level} · {nature}",
+                    string.Join("، ", account.Usages.OrderBy(x => x.Role).Select(x => x.Role.Title())));
+            }).ToArray();
+        Search("");
+        var selectedIndex = _matches.FindIndex(row => row.Account.Id == Selected);
+        MoveTo(Math.Max(selectedIndex, 0));
+    }
+
+    private void Search(string? query)
+    {
+        _query = query ?? "";
+        var terms = Normalize(_query).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        _matches = _rows.Select(row => (Row: row, Score: row.Score(terms)))
+            .Where(result => result.Score >= 0)
+            .OrderByDescending(result => result.Score)
+            .Select(result => result.Row).ToList();
+        _active = 0;
+    }
+
+    private static string Normalize(string? value) =>
+        Persian.Norm(value?.Replace('\u200c', ' ').Replace('أ', 'ا').Replace('ئ', 'ی'));
+
+    private void MoveTo(int index) => _active = Math.Clamp(index, 0, Math.Max(0, _matches.Count - 1));
+
+    private Task NavigateAsync(KeyboardEventArgs args)
+    {
+        switch (args.Key)
+        {
+            case "ArrowDown": MoveTo(_active + 1); break;
+            case "ArrowUp": MoveTo(_active - 1); break;
+            case "Enter" when !args.IsComposing && _matches.Count > 0: Choose(_matches[_active].Account.Id); break;
+        }
+        return Task.CompletedTask;
+    }
+
+    private void Choose(Guid? id) => Dialog.Close(DialogResult.Ok(id));
+
+    private sealed record SearchRow(AccountingAccount Account, string Type, string Usages)
+    {
+        private readonly string _code = Normalize(Account.Code);
+        private readonly string _name = Normalize(Account.Name);
+        private readonly string _metadata = Normalize($"{Type} {Account.Description} {Usages}");
+
+        public int Score(string[] terms)
+        {
+            if (terms.Length == 0) return 0;
+            if (terms.Length == 1 && _code == terms[0]) return int.MaxValue;
+            int total = 0;
+            foreach (var term in terms)
+            {
+                var score = _code.StartsWith(term, StringComparison.Ordinal) ? 30
+                    : _name.StartsWith(term, StringComparison.Ordinal) ? 20
+                    : _name.Contains(term, StringComparison.Ordinal) ? 15
+                    : _code.Contains(term, StringComparison.Ordinal) ? 10
+                    : _metadata.Contains(term, StringComparison.Ordinal) ? 5 : 0;
+                if (score == 0) return -1;
+                total += score;
+            }
+            return total;
+        }
+    }
+}

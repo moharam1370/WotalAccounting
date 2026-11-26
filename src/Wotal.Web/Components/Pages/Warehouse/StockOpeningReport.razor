@@ -1,0 +1,9 @@
+@page "/m/warehouse/stock"
+@attribute [Authorize(Policy = "warehouse.stock")]
+<PageTitle>گزارش موجودی اولیه | ووتال</PageTitle>
+
+
+<MudTabs Rounded="true" KeepPanelsAlive="false" Class="wt-mobile-tabs">
+    <MudTabPanel Text="موجودی فعلی"><StockMovementView Mode="Balance" /></MudTabPanel>
+    <MudTabPanel Text="ارزش افتتاحیه"><StockOpeningPage IsReport="true" /></MudTabPanel>
+</MudTabs>

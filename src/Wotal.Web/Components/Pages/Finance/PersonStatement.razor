@@ -1,0 +1,63 @@
+@page "/m/finance/person-statement"
+@using Microsoft.EntityFrameworkCore
+@inherits OwningComponentBase
+@inject ICurrentContext Current
+@inject AuthenticationStateProvider Authentication
+@inject ILogger<PersonStatement> Logger
+<PageTitle>ریزحساب طرف حساب | ووتال</PageTitle>
+<h1 class="mud-typography-h5">ریزحساب طرف حساب</h1>
+@if (!_allowed) { <p>دسترسی گزارش بدهکاران لازم است.</p> }
+else {
+<WotalSearchCombo TValue="Guid?" Value="PersonId" ValueChanged="SelectPerson" Label="نام شخص" Items="PersonOptions" />
+
+@if (_error) { <MudAlert Severity="Severity.Error">خواندن گردش حساب ناموفق بود.</MudAlert> }
+else if (_busy) { <MudProgressLinear Indeterminate="true" /> }
+else if (PersonId.HasValue) {
+<p>جمع خرید شخص <b>@F(_rows.Sum(r=>r.Purchase))</b> · پرداخت نقدی، بانکی و چک وصول‌شده <b>@F(_rows.Sum(r=>r.Payment))</b> · مانده <span class="@Tone(Balance)"><b>@F(Math.Abs(Balance))</b> @State(Balance)</span> (تومان)</p>
+<MudTable T="PersonActivity.Row" Items="_rows" Dense="true" Breakpoint="Breakpoint.Sm" RowsPerPage="15">
+<HeaderContent><MudTh>تاریخ</MudTh><MudTh>بابت</MudTh><MudTh>خرید</MudTh><MudTh>پرداخت</MudTh><MudTh>تغییر حساب شخص</MudTh><MudTh>مانده پس از رویداد</MudTh></HeaderContent>
+<RowTemplate>
+<MudTd DataLabel="تاریخ"><bdi dir="ltr">@Persian.DocumentStamp(context.Date, context.CreatedAt)</bdi></MudTd><MudTd DataLabel="بابت">@if (context.Link is string url) { <a class="wt-origin-link" href="@url">@Persian.Digits(context.Source)</a> } else { @Persian.Digits(context.Source) }</MudTd>
+
+<MudTd DataLabel="خرید"><b>@F(context.Purchase)</b></MudTd><MudTd DataLabel="پرداخت"><b>@F(context.Payment)</b></MudTd>
+<MudTd DataLabel="تغییر حساب شخص"><span class="@Tone(context.Change)">@F(Math.Abs(context.Change)) @State(context.Change)</span></MudTd>
+<MudTd DataLabel="مانده"><span class="@Tone(context.Balance)"><b>@F(Math.Abs(context.Balance))</b> @State(context.Balance)</span></MudTd>
+</RowTemplate><NoRecordsContent>در این سال مالی گردش حساب برای شخص ثبت نشده است.</NoRecordsContent><PagerContent><MudTablePager /></PagerContent></MudTable>
+}
+}
+@code {
+    [SupplyParameterFromQuery(Name="person")] public Guid? PersonId { get; set; }
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+    private sealed record Choice(Guid Id,string Name);
+    private List<Choice> _people = [];
+    private List<PersonActivity.Row> _rows = [];
+    private bool _allowed, _busy, _error;
+    private int _version;
+    private decimal Balance => _rows.LastOrDefault()?.Balance ?? 0;
+    private static string F(decimal value) => MoneyAmount.FormatNumber(value);
+    private static string Tone(decimal value) => value > 0 ? "debt" : value < 0 ? "credit" : "settled";
+    private static string State(decimal value) => value > 0 ? "بدهکار" : value < 0 ? "بستانکار" : "تسویه";
+    private IEnumerable<WotalSearchOption<Guid?>> PersonOptions => _people.Select(p => new WotalSearchOption<Guid?>(p.Id,p.Name));
+    private void SelectPerson(Guid? person) => Navigation.NavigateTo(person.HasValue ? $"m/finance/person-statement?person={person}" : "m/finance/person-statement");
+    protected override async Task OnParametersSetAsync()
+    {
+        var version = ++_version;
+        _busy = true;
+        _error = false;
+        _rows = [];
+        try
+        {
+            _allowed = DebtorReport.Allowed((await Authentication.GetAuthenticationStateAsync()).User);
+            if (!_allowed) return;
+            using var scope = ScopedServices.GetRequiredService<IServiceScopeFactory>().CreateScope();
+            scope.ServiceProvider.GetRequiredService<ICurrentContext>().CopyFrom(Current);
+            var db = scope.ServiceProvider.GetRequiredService<IWotalDb>();
+            var people = await db.Query<PersonCompanyRole>().Where(p=>p.CompanyId == Current.CompanyId)
+                .Select(p=>new { p.PersonId,p.Person.Name }).Distinct().OrderBy(p=>p.Name).Select(p=>new Choice(p.PersonId,p.Name)).ToListAsync();
+            var rows = PersonId is Guid id ? await new PersonActivity(db,Current).Statement(id) : new List<PersonActivity.Row>();
+            if (version == _version) { _people = people; _rows = rows; }
+        }
+        catch (Exception ex) { if(version == _version) _error = true; Logger.LogError(ex,"Person statement unavailable"); }
+        finally { if(version == _version) _busy = false; }
+    }
+}

@@ -1,0 +1,16 @@
+@page "/m/finance/cheque-reminders"
+@attribute [Authorize(Roles = "Admin")]
+@inject NavigationManager Navigation
+<PageTitle>یادآوری چک‌ها | ووتال</PageTitle>
+
+
+<MudText Typo="Typo.body2" Class="pa-3">یادآوری‌ها به تب «یادآوری‌ها» در صفحه چک‌ها منتقل شده‌اند.</MudText>
+
+@code {
+    // مسیر قدیمی و لینک‌های ذخیره‌شده بدون خطا به تب یادآوری هدایت می‌شوند.
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+            Navigation.NavigateTo("m/finance/cheques?tab=reminders", replace: true);
+    }
+}

@@ -1,0 +1,328 @@
+@using Wotal.Finance.Domain
+@using Wotal.Finance.Services
+@using Wotal.SharedKernel
+@inject ICurrentContext WorkContext
+@inject FinanceChequeVoucherService Drafts
+@inject FinanceChequeService Cheques
+@inject AccountingVoucherService Accounting
+@inject WotalToastService Toast
+@inject ILogger<ChequeVoucherActionsDialog> Logger
+
+<MudDialog>
+    <DialogContent>
+        <div dir="rtl">
+            @if (_loading)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-3" />
+            }
+            else if (_error is not null)
+            {
+                <MudAlert Severity="Severity.Error">@_error</MudAlert>
+            }
+            else if (_cheque is not null)
+            {
+                <MudText Typo="Typo.subtitle2" Class="mb-1">
+                    چک @ChequeLabels.Direction(_cheque.Direction) شماره @_cheque.ChequeNumber
+                </MudText>
+                <MudText Typo="Typo.body2" Class="mb-2">
+                    مبلغ: @MoneyAmount.FormatWithUnit(_cheque.AmountToman, MoneyUnit.Toman)
+                    — تاریخ ثبت: <bdi dir="ltr">@Persian.DocumentStamp(_cheque.DocumentDate, _cheque.CreatedAt)</bdi>
+                </MudText>
+                <MudText Typo="Typo.caption" Class="mb-2 d-block">
+                    خود چک سال مالی ندارد. برای هر رویداد سند پیش‌نویس ساخته می‌شود و حسابدار سال مالی را تعیین می‌کند.
+                </MudText>
+                <MudTabs @bind-ActivePanelIndex="_activeTab" Rounded="true" KeepPanelsAlive="false"
+                         TabPanelsClass="pa-2" Class="mb-2 wt-mobile-tabs">
+                    <MudTabPanel Text="ثبت اولیه" Icon="@Icons.Material.Filled.ReceiptLong">
+                        @if (Link(ChequeVoucherEvent.Registration) is { } link)
+                        {
+                            <MudChip T="string" Color="@(link.Voucher.Status == VoucherStatus.Posted ? Color.Success : Color.Warning)"
+                                     Size="Size.Small">سند شماره @link.Voucher.Number — @(link.Voucher.Status == VoucherStatus.Posted ? "قطعی" : "پیش‌نویس")</MudChip>
+                        }
+                        else
+                        {
+                            <MudText Typo="Typo.body2">برای ثبت اولیه این چک هنوز سندی ایجاد نشده است.</MudText>
+                        }
+                    </MudTabPanel>
+                    <MudTabPanel Text="وصول / پاس" Icon="@Icons.Material.Filled.CheckCircle">
+                        @if (Link(ChequeVoucherEvent.Settlement) is { } link)
+                        {
+                            <MudChip T="string" Color="@(link.Voucher.Status == VoucherStatus.Posted ? Color.Success : Color.Warning)"
+                                     Size="Size.Small">سند شماره @link.Voucher.Number — @(link.Voucher.Status == VoucherStatus.Posted ? "قطعی" : "پیش‌نویس")</MudChip>
+                        }
+                        else if (FinanceChequeVoucherService.EventDate(_cheque, ChequeVoucherEvent.Settlement) is null)
+                        {
+                            <MudAlert Severity="Severity.Info">
+                                این رویداد پس از ثبت وضعیت وصول‌شده / پاس‌شده و تاریخ واقعی تعیین تکلیف فعال می‌شود.
+                            </MudAlert>
+                        }
+                        else
+                        {
+                            <MudText Typo="Typo.body2">هنوز سند وصول / پاس ایجاد نشده است.</MudText>
+                        }
+                    </MudTabPanel>
+                </MudTabs>
+
+                @if (ActiveLink is { } linked)
+                {
+                    <MudPaper Outlined="true" Class="pa-2 mb-2">
+                        <MudText Typo="Typo.body2">سال مالی سند: @YearTitle(linked.Voucher.FiscalYearId)</MudText>
+                        <MudText Typo="Typo.body2">تاریخ سند: <bdi dir="ltr">@Persian.DocumentStamp(linked.Voucher.DocumentDate, linked.Voucher.CreatedAt)</bdi></MudText>
+                        <MudText Typo="Typo.body2">شرح: @linked.Voucher.Description</MudText>
+                    </MudPaper>
+                    @if (_viewVoucher?.Id == linked.VoucherId)
+                    {
+                        <MudTable T="AccountingVoucherLine" Items="_viewVoucher.Lines.OrderBy(x => x.RowNumber)"
+                                  Dense="true" Hover="true" Breakpoint="Breakpoint.Sm">
+                            <HeaderContent>
+                                <MudTh>حساب معین</MudTh><MudTh>بدهکار (تومان)</MudTh><MudTh>بستانکار (تومان)</MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                <MudTd DataLabel="حساب معین">@AccountTitle(context.AccountId)</MudTd>
+                                <MudTd DataLabel="بدهکار">@MoneyAmount.FormatNumber(context.Debit)</MudTd>
+                                <MudTd DataLabel="بستانکار">@MoneyAmount.FormatNumber(context.Credit)</MudTd>
+                            </RowTemplate>
+                        </MudTable>
+                    }
+                    <MudText Typo="Typo.caption" Class="d-block mt-2">
+                        ویرایش و قطعی‌کردن پیش‌نویس از صفحه «اسناد حسابداری» انجام می‌شود.
+                    </MudText>
+                }
+                else if (ActiveDate.HasValue && !_years.Any(y => y.Id == WorkContext.FiscalYearId && !y.IsClosed &&
+                    ActiveDate.Value.Date >= y.StartDate.Date && ActiveDate.Value.Date <= y.EndDate.Date))
+                {
+                    <MudAlert Severity="Severity.Info">تاریخ رویداد در سال مالی بازِ این تب قرار ندارد.</MudAlert>
+                }
+                else if (CanCreate)
+                {
+                    <MudForm @key="_activeTab" @ref="_form">
+                        <MudGrid Spacing="2" Class="mt-1">
+                            <MudItem xs="12" sm="6">
+                                <MudTextField T="string" Label="تاریخ رویداد"
+                                              Value="@Persian.Date(ActiveDate!.Value)" ReadOnly="true"
+                                              Variant="Variant.Outlined" Margin="Margin.Dense" />
+                            </MudItem>
+                            @if (ActiveEvent == ChequeVoucherEvent.Settlement)
+                            {
+                                <MudItem xs="12">
+                                    <WotalSearchCombo TValue="Guid?" Items="@BankOptions" @bind-Value="ActiveDraft.BankAccountId"
+                                                      Label="حساب بانکی وصول / پاس" Required="true" RequiredError="حساب بانکی الزامی است" />
+                                </MudItem>
+                            }
+                            <MudItem xs="12" sm="6">
+                                <AccountingAccountPicker Items="_accountOptions" Chart="_accounts" @bind-Value="ActiveDraft.DebitAccountId"
+                                                  Label="حساب معین بدهکار" Required="true" RequiredError="حساب بدهکار الزامی است" />
+                            </MudItem>
+                            <MudItem xs="12" sm="6">
+                                <AccountingAccountPicker Items="_accountOptions" Chart="_accounts" @bind-Value="ActiveDraft.CreditAccountId"
+                                                  Label="حساب معین بستانکار" Required="true" RequiredError="حساب بستانکار الزامی است" />
+                            </MudItem>
+                            <MudItem xs="12">
+                                @if (ActiveUsesDefaults)
+                                {
+                                    <MudText Typo="Typo.caption" Class="d-block mb-1">
+                                        حساب‌های معین از تنظیمات پیش‌فرض این شرکت پیشنهاد شده‌اند؛ قبل از ساخت سند کنترلشان کنید.
+                                    </MudText>
+                                }
+                                <MudCheckBox T="bool" @bind-Value="RememberAccountDefaults"
+                                             Label="این دو حساب را برای همین نوع چک و رویداد، پیش‌فرض نگه دار"
+                                             Color="Color.Primary" />
+                                @if (ActiveEvent == ChequeVoucherEvent.Settlement)
+                                {
+                                    <MudText Typo="Typo.caption" Class="d-block">
+                                        حساب معین بانک باید با حساب بانکی انتخاب‌شده تطبیق داده شود؛ این تنظیم ارتباط حساب‌ها را خودکار برقرار نمی‌کند.
+                                    </MudText>
+                                }
+                            </MudItem>
+                            <MudItem xs="12">
+                                <MudTextField @bind-Value="ActiveDraft.Description" Label="شرح سند" Lines="2"
+                                              Variant="Variant.Outlined" Margin="Margin.Dense" />
+                            </MudItem>
+                        </MudGrid>
+                    </MudForm>
+                    <MudText Typo="Typo.caption" Class="d-block mt-2">
+                        بدهکار و بستانکار برابر مبلغ چک خواهند بود. قبل از ایجاد سند، از ثبت‌نشدن سند دستی برای این رویداد مطمئن شوید.
+                    </MudText>
+                }
+            }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Disabled="_saving" OnClick="Close">بستن</MudButton>
+        @if (!_loading && _error is null && ActiveLink is not null)
+        {
+            <MudButton Disabled="_saving" Color="Color.Primary" Variant="Variant.Text"
+                       OnClick="ShowDetails">@(_viewVoucher?.Id == ActiveLink.VoucherId ? "جزئیات نمایش داده شد" : "مشاهده جزئیات")</MudButton>
+        }
+        else if (!_loading && _error is null && CanCreate)
+        {
+            <MudButton Disabled="_saving" Color="Color.Primary" Variant="Variant.Filled"
+                       OnClick="Save">ایجاد پیش‌نویس</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public Guid CompanyId { get; set; }
+    [Parameter] public Guid ChequeId { get; set; }
+
+    private FinanceCheque? _cheque;
+    private List<FiscalYear> _years = new();
+    private List<AccountingAccount> _accounts = new();
+    private List<FinanceBankAccount> _bankAccounts = new();
+    private List<FinanceChequeVoucher> _links = new();
+    private List<FinanceChequeAccountDefault> _accountDefaults = new();
+    private bool _registrationUsesDefaults;
+    private bool _settlementUsesDefaults;
+    private bool _rememberRegistrationDefaults;
+    private bool _rememberSettlementDefaults;
+    private List<AccountingAccount> _accountOptions = new();
+    private bool _loading = true;
+    private bool _saving;
+    private string? _error;
+    private int _activeTab;
+    private MudForm? _form;
+    private AccountingVoucher? _viewVoucher;
+    private ChequeVoucherDraftInput _registration = new();
+    private ChequeVoucherDraftInput _settlement = new();
+
+    private ChequeVoucherEvent ActiveEvent => _activeTab == 0 ? ChequeVoucherEvent.Registration : ChequeVoucherEvent.Settlement;
+    private ChequeVoucherDraftInput ActiveDraft => ActiveEvent == ChequeVoucherEvent.Registration ? _registration : _settlement;
+    private bool ActiveUsesDefaults => ActiveEvent == ChequeVoucherEvent.Registration
+        ? _registrationUsesDefaults : _settlementUsesDefaults;
+    private bool RememberAccountDefaults
+    {
+        get => ActiveEvent == ChequeVoucherEvent.Registration
+            ? _rememberRegistrationDefaults : _rememberSettlementDefaults;
+        set
+        {
+            if (ActiveEvent == ChequeVoucherEvent.Registration) _rememberRegistrationDefaults = value;
+            else _rememberSettlementDefaults = value;
+        }
+    }
+    private FinanceChequeVoucher? ActiveLink => Link(ActiveEvent);
+    private DateTime? ActiveDate => _cheque is null ? null : FinanceChequeVoucherService.EventDate(_cheque, ActiveEvent);
+    private bool CanCreate => _cheque is not null && ActiveLink is null && ActiveDate.HasValue && _cheque.Status != ChequeStatus.Cancelled &&
+        _years.Any(y => y.Id == WorkContext.FiscalYearId && !y.IsClosed &&
+                        ActiveDate.Value.Date >= y.StartDate.Date && ActiveDate.Value.Date <= y.EndDate.Date);
+    private FinanceChequeVoucher? Link(ChequeVoucherEvent evt) => _links.FirstOrDefault(x => x.ChequeId == ChequeId && x.Event == evt);
+
+    private IEnumerable<WotalSearchOption<Guid?>> BankOptions => _bankAccounts
+        .Select(a => new WotalSearchOption<Guid?>((Guid?)a.Id, $"{a.Bank.Name} — {a.AccountNumber} — {a.Title}"));
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _cheque = await Cheques.FindAsync(CompanyId, ChequeId);
+            if (_cheque is null) { _error = "چک انتخاب‌شده در این شرکت پیدا نشد."; return; }
+            _years = await Drafts.FiscalYearsAsync(CompanyId);
+            _accounts = await Drafts.AccountsAsync(CompanyId);
+            _accountOptions = _accounts.Where(x => x.IsActive && AccountCatalogService.GetLevel(x, _accounts) == 3)
+                .ToList();
+            _bankAccounts = await Drafts.BankAccountsAsync(CompanyId);
+            _links = await Drafts.LinksForChequeAsync(CompanyId, ChequeId);
+            _accountDefaults = await Drafts.AccountDefaultsAsync(CompanyId);
+            _registration = BuildDraft(ChequeVoucherEvent.Registration);
+            _settlement = BuildDraft(ChequeVoucherEvent.Settlement);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Unable to load cheque voucher actions for {CompanyId} / {ChequeId}", CompanyId, ChequeId);
+            _error = "بارگذاری اسناد چک انجام نشد. اتصال دیتابیس و Migration آپدیت‌های ۲۴ و ۲۴.۳ را بررسی کنید.";
+        }
+        finally { _loading = false; }
+    }
+
+    private ChequeVoucherDraftInput BuildDraft(ChequeVoucherEvent evt)
+    {
+        var date = _cheque is null ? null : FinanceChequeVoucherService.EventDate(_cheque, evt);
+        var profile = _accountDefaults.FirstOrDefault(x =>
+            x.CompanyId == CompanyId && x.Direction == _cheque?.Direction && x.Event == evt);
+        // الگوی قدیمی با حساب غیرفعال یا غیربرخط نباید به‌صورت خودکار انتخاب شود.
+        var usable = profile is not null && profile.DebitAccountId != profile.CreditAccountId &&
+            _accountOptions.Any(x => x.Id == profile.DebitAccountId) &&
+            _accountOptions.Any(x => x.Id == profile.CreditAccountId);
+        if (evt == ChequeVoucherEvent.Registration) _registrationUsesDefaults = usable;
+        else _settlementUsesDefaults = usable;
+        return new ChequeVoucherDraftInput
+        {
+            DebitAccountId = usable ? profile!.DebitAccountId : null,
+            CreditAccountId = usable ? profile!.CreditAccountId : null,
+            CompanyId = CompanyId, ChequeId = ChequeId, Event = evt,
+            FiscalYearId = WorkContext.FiscalYearId ?? Guid.Empty,
+            Description = $"{(evt == ChequeVoucherEvent.Registration ? "ثبت اولیه" : "وصول / پاس")} چک شماره {_cheque?.ChequeNumber}"
+        };
+    }
+
+    private async Task Save()
+    {
+        if (_saving || !CanCreate) return;
+        _saving = true;
+        try
+        {
+            if (_form is not null)
+            {
+                await _form.Validate();
+                if (!_form.IsValid) return;
+            }
+            // Snapshot پیش از await؛ تغییر تب در میانهٔ ذخیره، الگوی رویداد دیگری را ذخیره نکند.
+            var selectedEvent = ActiveEvent;
+            var selectedDraft = ActiveDraft;
+            var rememberDefaults = RememberAccountDefaults;
+            var (id, error) = await Drafts.CreateDraftAsync(selectedDraft);
+            if (error is not null) { Toast.Error(error, 6500); return; }
+            if (id is null) { Toast.Error("ساخت پیش‌نویس ناموفق بود."); return; }
+            _links = await Drafts.LinksForChequeAsync(CompanyId, ChequeId);
+            _viewVoucher = null;
+            // ذخیرهٔ الگو داوطلبانه است و شکست آن نباید پیش‌نویس ساخته‌شده را پنهان کند.
+            string? defaultError = null;
+            if (rememberDefaults && _cheque is not null)
+            {
+                try
+                {
+                    defaultError = await Drafts.SaveAccountDefaultsAsync(CompanyId, _cheque.Direction,
+                        selectedEvent, selectedDraft.DebitAccountId, selectedDraft.CreditAccountId);
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogError(ex, "Unable to save cheque account defaults for company {CompanyId}", CompanyId);
+                    defaultError = "خطای سرور هنگام ذخیرهٔ الگوی حساب‌ها.";
+                }
+            }
+            if (defaultError is null)
+                Toast.Success("پیش‌نویس ساخته شد. تأیید و قطعی‌کردن در اسناد حسابداری انجام می‌شود.");
+            else
+                Toast.Warning("پیش‌نویس سند ساخته شد؛ پیش‌فرض ذخیره نشد", defaultError);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to create cheque draft for {ChequeId}", ChequeId);
+            Toast.Error("ایجاد پیش‌نویس ناموفق بود. گزارش سرور را بررسی کنید.", 6500);
+        }
+        finally { _saving = false; }
+    }
+
+    private async Task ShowDetails()
+    {
+        if (_saving || ActiveLink is not { } link) return;
+        _saving = true;
+        try
+        {
+            var voucher = await Accounting.FindAsync(CompanyId, link.Voucher.FiscalYearId, link.VoucherId);
+            if (voucher is null) { Toast.Error("سند مرتبط پیدا نشد."); return; }
+            _viewVoucher = voucher;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Cannot open linked voucher for {ChequeId}", ChequeId);
+            Toast.Error("مشاهده جزئیات سند انجام نشد.");
+        }
+        finally { _saving = false; }
+    }
+
+    private string YearTitle(Guid yearId) => _years.FirstOrDefault(y => y.Id == yearId)?.Title ?? "—";
+    private string AccountTitle(Guid accountId) => _accounts.FirstOrDefault(a => a.Id == accountId) is { } a ? $"{a.Code} — {a.Name}" : "—";
+    private void Close() => MudDialog.Close();
+}

@@ -1,0 +1,73 @@
+@inherits SalesPanelBase
+@using Wotal.Finance.Services
+@using Wotal.Finance.Domain
+@using Wotal.SharedKernel
+<MudDialog>
+    <DialogContent>
+        <dl class="wt-voucher-facts">
+            <div><dt>شماره سند</dt><dd><bdi>@Persian.Digits(Voucher.Number)</bdi></dd></div>
+            <div><dt>تاریخ</dt><dd><bdi><bdi dir="ltr">@Persian.DocumentStamp(Voucher.DocumentDate, Voucher.CreatedAt)</bdi></bdi></dd></div>
+            <div><dt>وضعیت</dt><dd><MudChip T="string" Size="Size.Small" Color="@(Voucher.Status == VoucherStatus.Posted ? Color.Success : Color.Warning)">@(Voucher.Status == VoucherStatus.Posted ? "قطعی" : "پیش‌نویس")</MudChip></dd></div>
+            <div class="wt-voucher-description"><dt>شرح سند</dt><dd>@Voucher.Description</dd></div>
+        </dl>
+        <div class="wt-voucher-unit">
+            <ReportMoneyUnitPicker @bind-Value="_displayUnit" Label="واحد نمایش" />
+            <p>مبالغ به تومان ذخیره می‌شوند. با انتخاب ریال، مبلغ نمایشی ۱۰ برابر می‌شود.</p>
+        </div>
+        @if (Voucher.Lines.Any(x => !MoneyAmount.IsWholeToman(x.Debit) || !MoneyAmount.IsWholeToman(x.Credit)))
+        {
+            <MudAlert Severity="Severity.Warning" Class="mb-2">این سند مبالغ اعشاری قدیمی دارد؛ بخش کسری واقعی برای جلوگیری از اختلاف، نمایش داده می‌شود.</MudAlert>
+        }
+        <MudTable T="AccountingVoucherLine" Items="Voucher.Lines.OrderBy(x => x.RowNumber)"
+                  Dense="true" Hover="true" Breakpoint="Breakpoint.Sm">
+            <HeaderContent>
+                <MudTh>حساب معین</MudTh><MudTh>تفصیلی شخص</MudTh><MudTh>شرح ردیف</MudTh>
+                <MudTh>بدهکار (@MoneyAmount.UnitName(_displayUnit))</MudTh><MudTh>بستانکار (@MoneyAmount.UnitName(_displayUnit))</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="حساب معین">@AccountName(context.AccountId)</MudTd>
+                <MudTd DataLabel="تفصیلی شخص">@PersonName(context.PersonId)</MudTd>
+                <MudTd DataLabel="شرح">@(string.IsNullOrWhiteSpace(context.Description) ? VoucherLineDescription.FromSource(Voucher, context.Debit > 0) : context.Description)</MudTd>
+                <MudTd DataLabel="بدهکار">@MoneyAmount.FormatNumber(context.Debit, _displayUnit)</MudTd>
+                <MudTd DataLabel="بستانکار">@MoneyAmount.FormatNumber(context.Credit, _displayUnit)</MudTd>
+            </RowTemplate>
+        </MudTable>
+        <dl class="wt-voucher-facts wt-voucher-totals">
+            <div><dt>جمع بدهکار</dt><dd>@MoneyAmount.FormatWithUnit(Voucher.Lines.Sum(x => x.Debit), _displayUnit)</dd></div>
+            <div><dt>جمع بستانکار</dt><dd>@MoneyAmount.FormatWithUnit(Voucher.Lines.Sum(x => x.Credit), _displayUnit)</dd></div>
+        </dl>
+    </DialogContent>
+    <DialogActions><MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Close">بستن</MudButton></DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public AccountingVoucher Voucher { get; set; } = default!;
+    [Parameter] public List<AccountingAccount> Accounts { get; set; } = new();
+    [Parameter] public List<Person> Persons { get; set; } = new();
+
+    private MoneyUnit _displayUnit = MoneyUnit.Toman;
+
+    private Dictionary<Guid, string>? _accountNames;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _accountNames = null;
+        if (Current.CompanyId != Voucher.CompanyId)
+        {
+            _accountNames = new();
+            return;
+        }
+
+        using var operation = BeginOperation();
+        var service = operation.ServiceProvider.GetRequiredService<AccountingVoucherService>();
+        var ids = Voucher.Lines.Select(line => line.AccountId).Distinct().ToArray();
+        _accountNames = await service.VoucherAccountNamesAsync(Voucher.CompanyId, ids);
+    }
+
+    private string AccountName(Guid id) => _accountNames == null ? "…" :
+        _accountNames.GetValueOrDefault(id) ?? "حساب مرتبط در این شرکت پیدا نشد";
+    private string PersonName(Guid? id) => id is not Guid personId ? "—" :
+        Persons.FirstOrDefault(x => x.Id == personId)?.Name ?? "شخص قابل نمایش نیست";
+    private void Close() => Dialog.Close();
+}

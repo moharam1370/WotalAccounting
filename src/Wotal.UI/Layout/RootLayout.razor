@@ -1,0 +1,36 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject ThemeService Theme
+@inject IJSRuntime JS
+
+<div class="app-root theme-@Theme.Current.ToString().ToLower()">
+    <MudRTLProvider RightToLeft="true">
+        <MudThemeProvider IsDarkMode="@(Theme.Current == AppTheme.Dark)" />
+        <MudPopoverProvider />
+        <MudDialogProvider BackdropClick="false" />
+        <WotalToastHost />
+        @Body
+    </MudRTLProvider>
+</div>
+@code {
+    protected override void OnInitialized() => Theme.Changed += OnChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var saved = await JS.InvokeAsync<string?>("themeStore.get");
+            if (Enum.TryParse<AppTheme>(saved, true, out var t)) Theme.Set(t);
+        }
+        catch { }
+    }
+
+    void OnChanged() => InvokeAsync(async () =>
+    {
+        StateHasChanged();
+        try { await JS.InvokeVoidAsync("themeStore.set", Theme.Current.ToString()); } catch { }
+    });
+
+    public void Dispose() => Theme.Changed -= OnChanged;
+}

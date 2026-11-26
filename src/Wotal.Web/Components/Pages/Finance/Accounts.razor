@@ -1,0 +1,204 @@
+@page "/m/finance/accounts"
+@using Wotal.Finance.Domain
+@using Wotal.Finance.Services
+@attribute [Authorize(Policy = "finance.accounts")]
+@inject ICurrentContext WorkContext
+@inject AccountCatalogService Catalog
+@inject IDialogService Dialogs
+@inject WotalToastService Toast
+<PageTitle>کدینگ حسابداری | ووتال</PageTitle>
+
+
+<MudText Typo="Typo.h5" Class="mb-3">کدینگ حساب‌ها</MudText>
+<MudPaper Class="glass-card pa-3 mb-3">
+    <MudText Typo="Typo.caption" Class="wt-actionbar-extra">گروه ← کل ← معین | کدینگ اولیه به‌صورت خودکار ایجاد می‌شود</MudText>
+</MudPaper>
+
+@if (_companyId == Guid.Empty)
+{
+    <MudAlert Severity="Severity.Info">ابتدا در مدیریت شرکت‌ها یک شرکت تعریف کنید.</MudAlert>
+}
+else
+{
+    <WotalDataGrid TItem="AccountingAccount" Items="_accounts" Columns="_columns"
+                   SearchText="SearchText" Actions="@RowActions"
+                   AddLabel="حساب جدید" AddClicked="@(() => Edit(null))">
+        <Toolbar>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
+                       StartIcon="@Icons.Material.Filled.UploadFile" OnClick="OpenImportAsync">
+                ورود کدینگ از فایل
+            </MudButton>
+        </Toolbar>
+    </WotalDataGrid>
+}
+
+@code {
+    private IEnumerable<AccountingAccount> ParentAccountOptions =>
+        _accounts.Where(x => x.Id != _model.Id && x.IsActive && GetLevel(x) < 3);
+    private static readonly AccountUsageRole[] UsageRoles = Enum.GetValues<AccountUsageRole>();
+    private IReadOnlyCollection<AccountUsageRole> _selectedUsages = [];
+
+    private static readonly WotalSearchOption<AccountNature>[] AccountNatureOptions =
+    [
+        new(AccountNature.Debit, "بدهکار"),
+        new(AccountNature.Credit, "بستانکار"),
+        new(AccountNature.Both, "دو ماهیتی")
+    ];
+
+    private List<AccountingAccount> _accounts = new();
+    private Guid _companyId => WorkContext.CompanyId ?? Guid.Empty;
+    private AccountingAccount _model = new();
+
+    private IReadOnlyList<WotalGridColumn<AccountingAccount>> _columns = [];
+
+    private void InitializeColumns() => _columns =
+        new List<WotalGridColumn<AccountingAccount>>
+        {
+            new() { Title = "کد", SortBy = a => a.Code.PadLeft(20, '0'),
+                Cell = a => b => b.AddContent(0, a.Code) },
+            new() { Title = "عنوان حساب", SortBy = a => a.Name,
+                Cell = a => b => b.AddContent(0, a.Name) },
+            new() { Title = "سطح", SortBy = a => a.ParentId,
+                Cell = a => b => b.AddContent(0, AccountCatalogService.LevelTitle(GetLevel(a))) },
+            new() { Title = "ماهیت", SortBy = a => a.Nature,
+                Cell = a => b => b.AddContent(0, NatureTitle(a.Nature)) },
+            new() { Title = "سندپذیر در آینده", SortBy = a => a.IsActive,
+                Cell = a => b => b.AddContent(0, GetLevel(a) == 3 && a.IsActive ? "بله" : "خیر") },
+            new() { Title = "وضعیت", SortBy = a => a.IsActive,
+                Cell = a => b => b.AddContent(0, a.IsActive ? "فعال" : "غیرفعال") },
+            new() { Title = "حساب مادر", SortBy = a => a.ParentId,
+                Cell = a => b => b.AddContent(0, a.Parent?.Name ?? "—") }
+        };
+
+    private int GetLevel(AccountingAccount account) => AccountCatalogService.GetLevel(account, _accounts);
+
+    private string SearchText(AccountingAccount a) =>
+        $"{a.Code} {a.Name} {AccountCatalogService.LevelTitle(GetLevel(a))} {NatureTitle(a.Nature)} {a.Description} " +
+        string.Join(" ", a.Usages.Select(x => x.Role.Title())) + " " +
+        (a.ParentId is Guid id ? _accounts.FirstOrDefault(x => x.Id == id)?.Name : "");
+
+    private static string NatureTitle(AccountNature nature) => nature switch
+    {
+        AccountNature.Debit => "بدهکار",
+        AccountNature.Credit => "بستانکار",
+        _ => "دو ماهیتی"
+    };
+
+    private RenderFragment<AccountingAccount> RowActions => a => @<div class="d-flex align-center flex-nowrap" style="gap:4px; white-space:nowrap;">
+        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Edit" OnClick="@(() => Edit(a))">ویرایش</MudButton>
+        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
+                   StartIcon="@Icons.Material.Filled.Delete" OnClick="@(() => Remove(a))">حذف</MudButton>
+    </div>;
+
+    protected override async Task OnInitializedAsync()
+    {
+        InitializeColumns();
+        await Load();
+    }
+
+
+    private async Task Load()
+    {
+        if (_companyId == Guid.Empty)
+        {
+            _accounts = new();
+            return;
+        }
+
+        // حتی اگر شرکت پس از شروع برنامه ایجاد شده باشد، الگو در اولین مراجعه آماده است.
+        var error = await Catalog.EnsureInitialChartAsync(_companyId);
+        if (error is not null)
+            Toast.Error($"ایجاد کدینگ اولیه انجام نشد: {error}");
+        _accounts = await Catalog.ListAsync(_companyId);
+    }
+
+    private RenderFragment Form() => @<MudGrid Spacing="2">
+        <MudItem xs="12" sm="4">
+            <MudTextField @bind-Value="_model.Code" Label="کد (خالی = خودکار)"
+                          HelperText="فقط عدد؛ در صورت تولید خودکار کد حساب مادر پیشوند می‌شود"
+                          Variant="Variant.Outlined" />
+        </MudItem>
+        <MudItem xs="12" sm="8">
+            <MudTextField @bind-Value="_model.Name" Label="عنوان حساب"
+                          Required="true" RequiredError="عنوان حساب الزامی است"
+                          Variant="Variant.Outlined" />
+        </MudItem>
+        <MudItem xs="12" sm="6">
+            <AccountingAccountPicker Items="@ParentAccountOptions" Chart="_accounts" @bind-Value="_model.ParentId"
+                              Label="حساب مادر (خالی = گروه)" Clearable="true" />
+        </MudItem>
+        <MudItem xs="12" sm="6">
+            <WotalSearchCombo TValue="AccountNature" Items="@AccountNatureOptions" @bind-Value="_model.Nature"
+                              Label="ماهیت حساب" />
+        </MudItem>
+        <MudItem xs="12">
+            <MudTextField @bind-Value="_model.Description" Label="توضیح کوتاه حساب"
+                          Lines="2" MaxLength="300" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12">
+            <MudSelect T="AccountUsageRole" MultiSelection="true" @bind-SelectedValues="_selectedUsages"
+                       ToStringFunc="AccountUsageLabels.Title" Label="کاربردهای حساب"
+                       Variant="Variant.Outlined" Margin="Margin.Dense">
+                @foreach (var role in UsageRoles)
+                {
+                    <MudSelectItem T="AccountUsageRole" Value="role">@role.Title()</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12">
+            <MudCheckBox T="bool" @bind-Value="_model.IsActive" Label="حساب فعال است" />
+        </MudItem>
+    </MudGrid>;
+
+    private async Task Edit(AccountingAccount? account)
+    {
+        if (_companyId == Guid.Empty) return;
+        _model = account is null
+            ? new AccountingAccount { CompanyId = _companyId }
+            : (AccountingAccount)account.ShallowCopy();
+
+        _selectedUsages = _model.Usages.Select(x => x.Role).ToArray();
+
+        Func<Task<bool>> save = async () =>
+        {
+            var error = await Catalog.SaveAsync(_model, account is null, _selectedUsages);
+            if (error is null) return true;
+            Toast.Error(error);
+            return false;
+        };
+        var dialog = await Dialogs.ShowAsync<EditDialog>(account is null ? "حساب جدید" : "ویرایش حساب",
+            new DialogParameters<EditDialog> { { x => x.Body, Form() }, { x => x.OnSave, save } },
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+        if ((await dialog.Result) is { Canceled: false })
+        {
+            await Load();
+            Toast.Success("حساب با موفقیت ذخیره شد.");
+        }
+    }
+
+    private async Task OpenImportAsync()
+    {
+        var dialog = await Dialogs.ShowAsync<AccountChartImportDialog>("ورود کدینگ از فایل",
+            new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Medium, BackdropClick = false });
+        if ((await dialog.Result) is { Canceled: false })
+        {
+            await Load();
+            Toast.Success("ورود کدینگ انجام شد.");
+        }
+    }
+
+    private async Task Remove(AccountingAccount account)
+    {
+        if (await Dialogs.ShowMessageBoxAsync("حذف حساب",
+            $"حساب «{account.Name}» حذف شود؟", yesText: "حذف", cancelText: "انصراف") != true)
+            return;
+        var error = await Catalog.DeleteAsync(_companyId, account.Id);
+        if (error is null)
+        {
+            await Load();
+            Toast.Success("حساب حذف شد.");
+        }
+        else Toast.Error(error);
+    }
+}

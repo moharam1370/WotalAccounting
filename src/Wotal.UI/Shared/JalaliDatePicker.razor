@@ -1,0 +1,50 @@
+<div>
+    <MudTextField T="string" @bind-Value="text" @bind-Value:after="OnTextCommitted" Immediate="true" DebounceInterval="300"
+                  Label="@Label" Placeholder="@Placeholder" Variant="Variant.Outlined" Margin="Margin.Dense"
+                  Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.CalendarMonth" OnAdornmentClick="Open"
+                  OnBlur="OnBlur" Error="invalid" ErrorText="تاریخ نامعتبر (مثال: ۱۴۰۵/۰۸/۲۳)" />
+</div>
+@* پنجرهٔ مستقل HTML در لایهٔ بالایی مرورگر نمایش داده می‌شود.
+   درون دیالوگ‌های MudBlazor نیز اندازه یا موقعیتش از دیالوگ والد ارث نمی‌برد. *@
+<dialog @ref="_calendarDialog" class="jde-modal" dir="rtl" aria-label="انتخاب تاریخ شمسی">
+    <JalaliCalendar Value="Value" ValueChanged="PickDate" />
+    <div class="jde-foot"><span></span><button type="button" class="jde-link" @onclick="Close">بستن</button></div>
+</dialog>
+@code {
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+    private ElementReference _calendarDialog;
+    [Parameter] public DateTime? Value { get; set; }
+    [Parameter] public EventCallback<DateTime?> ValueChanged { get; set; }
+    [Parameter] public bool ClearValueOnInvalidText { get; set; }
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string Placeholder { get; set; } = "۱۴۰۵/۰۱/۰۱";
+    string text = ""; bool invalid; DateTime? last;
+    protected override void OnParametersSet()
+    {
+        if (Value != last) { last = Value; text = Value.HasValue ? Persian.Date(Value.Value) : ""; invalid = false; }
+    }
+    async Task OnTextCommitted()
+    {
+        if (string.IsNullOrWhiteSpace(text)) { invalid = false; await SetValue(null); return; }
+        invalid = false;
+        var t = Persian.ToEnglish(text.Trim());
+        var complete = System.Text.RegularExpressions.Regex.IsMatch(t, @"^\d{4}/\d{2}/\d{2}$|^\d{8}$");
+        if (complete && Persian.TryParse(text, out var d)) await SetValue(d);
+    }
+    async Task OnBlur(FocusEventArgs _)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        if (Persian.TryParse(text, out var d))
+        {
+            invalid = false;
+            await SetValue(d);
+            return;
+        }
+        invalid = true;
+        if (ClearValueOnInvalidText) await SetValue(null);
+    }
+    async Task SetValue(DateTime? v) { last = v; text = v.HasValue ? Persian.Date(v.Value) : ""; Value = v; await ValueChanged.InvokeAsync(v); }
+    private Task Open() => JS.InvokeVoidAsync("wotalJalaliDialog.open", _calendarDialog).AsTask();
+    private Task Close() => JS.InvokeVoidAsync("wotalJalaliDialog.close", _calendarDialog).AsTask();
+    private async Task PickDate(DateTime? d) { await SetValue(d); await Close(); }
+}
